@@ -157,6 +157,8 @@ test('单页：按类型分组，新建后直接打开', async () => {
   assert.deepEqual(posts.groups().map(g => [g.name, g.pages.map(p => p.id)]), [['', ['page:a']], ['项目介绍', ['page:b']]])
   await ed.createPage({ type: 'project', title: '丙', name: 'c' })
   assert.deepEqual([sent, ed.s.post.meta.title], [[['/admin/pages', { type: 'project', title: '丙', name: 'c' }]], '丙'])
+  types[0].name = '单页'
+  assert.deepEqual(posts.groups().map(g => g.name), ['别的单页', '单页'])
   api.get = async () => ({ items: [{ id: 'page:a' }] }) // 旧的后端没有类型
   await posts.loadPages()
   assert.deepEqual(posts.groups().map(g => g.pages.length), [1])

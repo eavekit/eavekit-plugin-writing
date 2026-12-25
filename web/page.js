@@ -78,7 +78,7 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
     return [
       posts.s.typesUnread && h('p', { class: 'bad' }, posts.s.typesUnread),
       ...groups.map(g => (g.type || g.pages.length > 0) && h('section', { key: g.type, class: 'group', 'aria-label': g.name || '单页' }, [
-        g.type && h('div', { class: 'acts' }, [h('h3', g.name), k.button(`新建${g.name}`, () => { k.s.fresh = { type: g.type, title: '', name: '' } })]),
+        g.name && h('div', { class: 'acts' }, [h('h3', g.name), g.type && k.button(`新建${g.name}`, () => { k.s.fresh = { type: g.type, title: '', name: '' } })]),
         g.pages.length ? h('ul', g.pages.map(p => item(k, { published: true, ...p }))) : k.none('还没有')])),
       !groups.some(g => g.type || g.pages.length) && k.none('没有单页，看看设置里“单页在哪”对不对')
     ]

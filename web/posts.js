@@ -11,8 +11,8 @@ export const createPosts = ({ api }, { reactive = x => x } = {}) => {
     s, load,
     /** 单页，编号拿去给编辑器打开。types 是网站有哪几种特殊类型，typesUnread 是没读出来的原因 */
     async loadPages() { const { items, types = [], unread = '' } = await api.get('/admin/pages'); Object.assign(s, { pages: items, types, typesUnread: unread }) },
-    /** 分好组的单页：普通的一组，再每种类型一组 */
-    groups: () => [{ type: '', name: '' }, ...s.types].map(t => ({ ...t, pages: (s.pages ?? []).filter(p => (p.type ?? '') === t.type) })),
+    /** 分好组的单页：普通的一组，再每种类型一组。普通的平时没有名字，有哪种类型也叫“单页”时才写上，好分清 */
+    groups: () => [{ type: '', name: s.types.some(t => t.name === '单页') ? '别的单页' : '' }, ...s.types].map(t => ({ ...t, pages: (s.pages ?? []).filter(p => (p.type ?? '') === t.type) })),
     once: () => s.all || load(),
     async drop(id) { await api.post(`/admin/posts/${encodeURIComponent(id)}/discard`, {}); await load() },
     forget() { s.all = null },
