@@ -77,8 +77,8 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 | `GET /admin/posts/{pid}/history` | `writing:edit` | 这篇草稿以前的样子 |
 | `GET /admin/posts/{pid}/history/{hid}` | `writing:edit` | 看以前的一份，要恢复就把它再存一次草稿 |
 | `GET /admin/pages` | `writing:edit` | 单页列表，编号是 `page:文件名`，拿它去用上面文章的接口 |
-| `GET /admin/images` | `writing:edit` | 文章里的图片，多大，谁在用 |
-| `POST /admin/images/remove` | `writing:edit` | 删掉没人用的图，一次最多 100 张 |
+| `GET /admin/images` | `writing:edit` | 文章里的图片，多大，谁在用，哪几份没读到 |
+| `POST /admin/images/remove` | `writing:edit` | 删掉没人用的图，一次最多 100 张。有哪份内容没读到就先不让删 |
 | `POST /admin/images/replace` | `writing:edit` | 换一张图，格式要一样，网址不变 |
 | `GET /admin/data/{name}` | `writing:edit` | 读一份资料 |
 | `POST /admin/data/{name}` | `writing:edit` | 写一份资料，带 `check=1` 只看改动 |
@@ -96,6 +96,10 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.1
+
+前端包补上漏掉的 `images.js`，0.2.0 装上后网站打不了包。删图片前连子文件夹和别的资料一起找，有哪份读不到就不让删。换图时，带拍摄信息的 PNG 和 WebP 也不收。没有升级步骤，能直接退回 0.2.0。
 
 ### 0.2.0
 

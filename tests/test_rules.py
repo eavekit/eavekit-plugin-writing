@@ -1,6 +1,7 @@
 """每个插件都要过的，一般不用改。"""
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -20,6 +21,17 @@ def test_same_version_everywhere():
     assert tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"] == f"{here}+eave"
     assert json.loads((ROOT / "web/package.json").read_text("utf-8"))["version"] == here
     assert f"protocol: '{Writing.protocol}'" in (ROOT / "web/index.js").read_text("utf-8")
+
+
+def test_web_package_has_every_file():
+    """源码里跑测试发现不了漏掉的：index.js 用到的每个文件都要写进 files，不然装上后打不了包。"""
+    todo, used = ["index.js"], set()
+    while todo:
+        name = todo.pop()
+        if name not in used:
+            used.add(name)
+            todo += re.findall(r"""['"]\./([^'"]+)['"]""", (ROOT / "web" / name).read_text("utf-8"))
+    assert used <= set(json.loads((ROOT / "web/package.json").read_text("utf-8"))["files"])
 
 
 def test_can_be_made_without_arguments():

@@ -11,7 +11,7 @@ class Writing(Plugin):
     name = "writing"
     title = "写作"
     protocol = "0.1"
-    version = "0.2.0"
+    version = "0.2.1"
     needs = ("vault",)
     uses = ("content",)
     metadata = Base.metadata

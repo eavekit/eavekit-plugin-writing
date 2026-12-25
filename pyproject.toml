@@ -1,6 +1,6 @@
 [project]
 name = "eavekit-writing"
-version = "0.2.0+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+version = "0.2.1+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
 description = "写文章和改资料：草稿先存着，点发布才写进网站的文件"
 readme = "README.md"
 requires-python = ">=3.12"

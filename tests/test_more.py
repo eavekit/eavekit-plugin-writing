@@ -127,16 +127,47 @@ def test_images(pages):
     assert "没用.png" not in images(pages) and ("image.remove", "") in pages.host.log
 
 
+def test_unread_ones_may_be_using_it(pages, monkeypatch):
+    """读不到的那几份用没用图不知道，说出是哪一份，一张都不删。"""
+    root = pages.root / "public/assets/image/posts/x"
+    root.mkdir(parents=True)
+    for name in ("a.png", "b.png", "c.png"):
+        (root / name).write_bytes(PNG)
+    (pages.root / "content/posts/2024").mkdir()
+    (pages.root / "content/posts/2024/a.md").write_text(OPEN + "/assets/image/posts/x/a.png", "utf-8")
+    (pages.root / "data/site.yml").write_text("cover: /assets/image/posts/x/b.png\n", "utf-8")
+    got = images(pages)
+    assert [[u["id"] for u in got[f"{n}.png"]["used"]] for n in "abc"] == [["content/posts/2024/a.md"], ["data/site.yml"], []]
+    remove = lambda: pages.admin.post("/admin/images/remove", json={"items": [{"path": got["c.png"]["path"], "version": got["c.png"]["version"]}]})
+    unread = lambda: [x["title"] for x in pages.admin.get("/admin/images").json()["unread"]]
+    store = type(pages.kit.plugins[-1].desk.store)
+    read = store.read
+    with monkeypatch.context() as m:  # 发布插件的 publish_paths 没写到它：列得出，读不到
+        m.setattr(store, "read", lambda self, db, path: None if "2024" in path else read(self, db, path))
+        assert unread() == ["2024/a.md"] and remove().status_code == 422 and "2024/a.md" in remove().text
+    edit(pages, "lockedid", body="草稿")
+    with pages.host.session() as db:
+        db.execute(text("UPDATE writing_drafts SET sealed = 'x'"))
+        db.commit()
+    assert unread() == ["lockedid 的草稿"] and remove().status_code == 422 and (root / "c.png").exists()
+    pages.admin.post("/admin/posts/lockedid/discard")
+    assert unread() == [] and remove().status_code == 200
+
+
 def test_replace_image(pages):
     root = pages.root / "public/assets/image/posts/x"
     root.mkdir(parents=True)
-    for name, content in {"a.png": PNG, "b.jpg": b"\xff\xd8\xff1", "c.svg": b"<svg/>"}.items():
+    for name, content in {"a.png": PNG, "b.jpg": b"\xff\xd8\xff1", "c.svg": b"<svg/>", "d.webp": b"RIFF0000WEBP"}.items():
         (root / name).write_bytes(content)
     got = images(pages)
     def swap(name, content, **more):
         return pages.admin.post("/admin/images/replace", params={"path": got[name]["path"], "version": got[name]["version"], **more}, content=content).status_code
     assert swap("a.png", b"RIFF0000WEBP") == 422 and swap("c.svg", b"<svg onload=x>") == 422
     assert swap("b.jpg", b"\xff\xd8\xff\xe1..Exif\0\0GPS") == 422
+    block = lambda name, body: len(body).to_bytes(4, "big") + name + body + b"0000"
+    start = PNG[:8] + block(b"IHDR", b"0" * 13)
+    assert swap("a.png", start + block(b"eXIf", b"GPS")) == 422 and swap("a.png", start + block(b"iTXt", b"XML:com.adobe.xmp\0")) == 422
+    assert swap("d.webp", b"RIFF0000WEBPVP8 " + (3).to_bytes(4, "little") + b"abc\0EXIF" + (3).to_bytes(4, "little") + b"GPS\0") == 422
     assert swap("a.png", PNG, path="data/links.yml") == 404 and swap("a.png", PNG, version="old") == 409
     assert swap("a.png", PNG + b"new") == 200 and swap("b.jpg", b"\xff\xd8\xff22") == 200
     assert (root / "a.png").read_bytes() == PNG + b"new"

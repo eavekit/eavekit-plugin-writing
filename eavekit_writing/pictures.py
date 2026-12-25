@@ -12,17 +12,34 @@ KINDS = {"png": "png", "webp": "webp", "jpg": "jpeg", "jpeg": "jpeg", "gif": "gi
 SHOWN = {*KINDS, "svg", "avif", "bmp", "ico"}
 
 
+TAGGED = "这张图带着拍摄信息，去掉再传"
+
+
+def _blocks(content: bytes, at: int, order):
+    """PNG 和 WebP 都是一块接一块的：每块叫什么，开头写着什么。"""
+    while at + 8 <= len(content):
+        first, second = content[at : at + 4], content[at + 4 : at + 8]
+        name, size = (second, first) if order == "big" else (first, second)
+        yield name, content[at + 8 : at + 40]
+        size = int.from_bytes(size, order)
+        at += 12 + size if order == "big" else 8 + size + size % 2  # PNG 每块后面有 4 字节校验，WebP 凑成双数
+
+
 def kind_of(content: bytes) -> str:
-    """是哪种图。带着拍摄信息的 JPEG 不收，里面可能有拍摄位置。"""
+    """是哪种图。带着拍摄信息的不收，里面可能有拍摄位置。"""
     if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        if any(name == b"eXIf" or head.startswith((b"XML:com.adobe.xmp", b"Raw profile type")) for name, head in _blocks(content, 8, "big")):
+            raise Refused(TAGGED)
         return "png"
     if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        if any(name in (b"EXIF", b"XMP ") for name, _ in _blocks(content, 12, "little")):
+            raise Refused(TAGGED)
         return "webp"
     if content[:6] in (b"GIF87a", b"GIF89a"):
         return "gif"
     if content.startswith(b"\xff\xd8\xff"):
         if b"Exif\0\0" in content or b"http://ns.adobe.com/xap/" in content:
-            raise Refused("这张图带着拍摄信息，去掉再传")
+            raise Refused(TAGGED)
         return "jpeg"
     return ""
 
@@ -41,11 +58,15 @@ class Pictures:
             raise Refused("管图片要用 0.2.0 以上的发布插件")
         return {path: f for path, f in store.listing(db, f"public/{self.desk.set('images').strip('/')}").items() if ending(path) in SHOWN}
 
-    def _texts(self, db: Session) -> list[tuple[dict, str]]:
-        """可能用到图片的每一份：文章、单页、资料，和它们的草稿。读不出标题的也算，免得误删。"""
-        desk, out = self.desk, []
+    def _texts(self, db: Session) -> tuple[list[tuple[dict, str]], list[dict]]:
+        """可能用到图片的每一份：文章、单页、资料，和它们的草稿。读不出标题的也算，免得误删。
+
+        后一半是没读到的：发布插件的 publish_paths 没写到的，和解不开的草稿。它们用没用图不知道。
+        """
+        desk, out, blind, seen = self.desk, [], [], set()
         for folder, page in ((desk.set("posts"), False), (desk.set("pages"), True)):
             for path, content in desk.store.all(db, folder).items():
+                seen.add(path)
                 name, text = path.rsplit("/", 1)[1].removesuffix(".md"), content.decode("utf-8", "replace")
                 try:
                     meta = parse(words(content))[0]
@@ -58,16 +79,26 @@ class Pictures:
                 kept = desk._draft(row)
                 out.append(({"id": row.id, "title": kept["meta"]["title"], "draft": True}, f"{kept['meta'].get('description', '')}\n{kept['body']}"))
             except Broken:
-                continue
-        for name, (title, _) in self.data.items():
-            if content := desk.store.read(db, f"{desk.set('data')}/{name}.yml"):
-                out.append(({"id": f"data:{name}", "title": title, "draft": False}, content.decode("utf-8", "replace")))
-        return out
+                blind.append({"id": row.id, "title": f"{row.id} 的草稿", "draft": True})
+        known = {f"{desk.set('data')}/{name}.yml": {"id": f"data:{name}", "title": title} for name, (title, _) in self.data.items()}
+        for folder, ends in ((desk.set("posts"), ".md"), (desk.set("pages"), ".md"), (desk.set("data"), ".yml")):
+            for path in desk.store.listing(db, folder):  # 连同更里面的
+                if path in seen or not path.endswith(ends):
+                    continue
+                seen.add(path)
+                who = {**known.get(path, {"id": path, "title": path.removeprefix(f"{folder}/")}), "draft": False}
+                content = desk.store.read(db, path)
+                if content is None:
+                    blind.append(who)
+                else:
+                    out.append((who, content.decode("utf-8", "replace")))
+        return out, blind
 
-    def _using(self, db: Session, paths) -> dict[str, list[dict]]:
-        """每张图被谁用着。网址写成转义过的也认得，自己文件夹里的图只写文件名也认得。"""
+    def _using(self, db: Session, paths) -> tuple[dict[str, list[dict]], list[dict]]:
+        """每张图被谁用着，和哪几份没读到。网址写成转义过的也认得，自己文件夹里的图只写文件名也认得。"""
         root = self.desk.set("images").strip("/")
-        texts = [(who, text + unquote(text)) for who, text in self._texts(db)]
+        texts, blind = self._texts(db)
+        texts = [(who, text + unquote(text)) for who, text in texts]
         full = [(who, text) for who, text in texts if root in text]
         homes: dict[str, list] = {}
         for who, text in texts:
@@ -78,18 +109,18 @@ class Pictures:
             folder, _, name = url.rpartition("/")
             hits = [who for who, text in full if url in text] + [who for who, text in homes.get(f"{folder}/", []) if name in text]
             out[path] = list({(who["id"], who["draft"]): who for who in hits}.values())
-        return out
+        return out, blind
 
     def all(self, db: Session) -> dict:
         found = self._found(db)
-        using = self._using(db, found)
+        using, blind = self._using(db, found)
         items = [{"path": path, "url": f"/{quote(path.removeprefix('public/'))}", "kind": KINDS.get(ending(path), ending(path)), **f, "used": using[path]}
                  for path, f in found.items()]
-        return {"items": sorted(items, key=lambda x: -x["size"]), "total": sum(x["size"] for x in items)}
+        return {"items": sorted(items, key=lambda x: -x["size"]), "total": sum(x["size"] for x in items), "unread": blind}
 
     def remove(self, db: Session, items: dict[str, str]) -> None:
-        """items 是 {位置: 看到的版本}。有人用的、换过的都不删，一张不行就都不动。"""
-        found, using = self._found(db), self._using(db, items)
+        """items 是 {位置: 看到的版本}。有人用的、换过的都不删，一张不行就都不动。有哪份没读到，就一张都不删。"""
+        found, (using, blind) = self._found(db), self._using(db, items)
         for path, seen in items.items():
             if path not in found:
                 raise Missing
@@ -97,6 +128,8 @@ class Pictures:
                 raise Changed
             if using[path]:
                 raise Refused(f"“{using[path][0]['title']}”还在用 {path.rsplit('/', 1)[1]}")
+        if blind:
+            raise Refused(f"“{blind[0]['title']}”读不到，不知道它用没用这些图，先不能删")
         names = next(iter(items)).rsplit("/", 1)[1] if len(items) == 1 else f"{len(items)} 张没用到的"
         self.desk.store.write(db, dict.fromkeys(items), items, f"删掉图片：{names}")
 
