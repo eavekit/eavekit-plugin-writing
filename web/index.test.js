@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict'
+import { register } from 'node:module'
 import { test } from 'node:test'
-import { createData, createEditor, createImages, createForms, createPosts, createSays, createStore, createWords, together, wrap, writingPlugin } from './index.js'
 import { fill } from './fields.js'
+
+// 检查时不装 eavekit-web，给最小的替身。认不认得由框架那边拿真的再查一遍
+const stub = 'data:text/javascript,' + encodeURIComponent('export const definePlugin = x => x')
+register('data:text/javascript,' + encodeURIComponent(`export const resolve = (name, at, next) => name === 'eavekit-web' ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(name, at)`))
+const { createData, createEditor, createImages, createForms, createPosts, createSays, createStore, createWords, together, wrap, writingPlugin } = await import('./index.js')
 
 const meta = { title: '甲' }
 const post = more => ({ id: 'a', live: { meta, body: '旧' }, draft: null, base: 'v1', now: 'v1', rev: 0, images: [], ...more })
 
 test('报名字、版本和菜单', () => {
-  assert.deepEqual(writingPlugin(), { name: 'writing', protocol: '0.1', requires: [], menus: [] })
+  assert.deepEqual(writingPlugin(), { name: 'writing', protocol: '0.1', blocks: [] })
 })
 
 test('编辑器：改了就存，没改不存', async () => {
@@ -283,4 +288,18 @@ test('表单：填了又清空、键的先后换了，不算改过', async () =>
   assert.deepEqual(box.dirty(), [])
   box.s.values.rows[0].name = ''
   assert.deepEqual(box.dirty(), ['rows'])
+})
+
+test('时间按站点的时区写，填的也按它算', async () => {
+  const { inZone, stamp, when } = await import('./time.js')
+  const host = {}, at = Date.UTC(2027, 0, 2, 0, 0)
+  inZone(host)
+  assert.equal(stamp(at).length, 16)
+  host.zone = 'Asia/Shanghai' // 菜单读完才有
+  assert.equal(stamp(at), '2027-01-02 08:00')
+  assert.equal(when('2027-01-02T08:00'), at)
+  host.zone = 'America/New_York'
+  assert.equal(stamp(at), '2027-01-01 19:00')
+  for (const text of ['2027-03-14T00:30', '2027-03-14T03:30', '2027-11-07T00:30', '2027-11-07T03:30']) assert.equal(stamp(when(text)), text.replace('T', ' ')) // 换夏令时的前后
+  assert.equal(when('2027-07-01T08:00'), Date.UTC(2027, 6, 1, 12))
 })

@@ -1,4 +1,4 @@
-// 现成页面里反复用到的几样：外框、按钮、再问一次、时间。只给 page.js 用。不写模板：浏览器当场编译模板要放宽内容安全策略，所以用 h()
+// 现成页面里反复用到的几样：外框、按钮、再问一次。只给 page.js 用。不写模板：浏览器当场编译模板要放宽内容安全策略，所以用 h()
 import { h, onMounted, onUnmounted, reactive, watch } from 'vue'
 
 // 样式跟着页面走，站点不用另外引。颜色都用协议第 10 节的变量
@@ -7,12 +7,6 @@ const dress = () => {
   if (![...document.styleSheets].some(s => s.href === href) && !document.querySelector(`link[href="${href}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }))
 }
 
-const MIN = 6e4, HOUR = 60 * MIN, DAY = 24 * HOUR, two = n => String(n).padStart(2, '0')
-export const stamp = t => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}` }
-export const ago = t => {
-  const s = Date.now() - t
-  return s < MIN ? '刚刚' : s < HOUR ? `${s / MIN | 0} 分钟前` : s < DAY ? `${s / HOUR | 0} 小时前` : s < 30 * DAY ? `${s / DAY | 0} 天前` : stamp(t).slice(0, 10)
-}
 export const size = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
 
 const STRIP = /^(notice|top)$|\.(start|end)$/ // 只有窄窄一条的位置

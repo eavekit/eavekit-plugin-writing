@@ -1,11 +1,11 @@
 // 现成的写作页，在后台安装时由插件管理加载：文章、资料、图片，和网站自己说有哪些字段的表单。站点也可以不用它，照 index.js 自己写。预览要用网站自己的排版，由站点给
 import { h, nextTick, reactive, watch } from 'vue'
-import { definePlugin } from 'eavekit-web'
 import { asPicture, createSays, createStore as makeStore, FILES, insert, redraw, shrink, TOOLS, wrap, writingPlugin } from './index.js'
 import { FIELDS, fill, nameOf, START } from './fields.js'
-import { changes, page, size, stamp } from './parts.js'
+import { changes, page, size } from './parts.js'
 import { Paint, small } from './pixels.js'
 import { together } from './shelf.js'
+import { stamp, when } from './time.js'
 
 const cut = (text, by) => text.split(by).map(x => x.trim()).filter(Boolean)
 const local = t => stamp(t).replace(' ', 'T')
@@ -141,7 +141,7 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
       s.review && h('section', { class: 'sheet', 'aria-label': '发布前看一眼' }, [
         changes([s.review]), careful([s.review]), s.review.stale && h('p', { class: 'bad' }, '现在发布，红色的行会被去掉'),
         k.field('什么时候发，空着就是现在', { type: 'datetime-local', value: s.at, min: local(Date.now()), onInput: e => { s.at = e.target.value } }),
-        h('div', { class: 'acts' }, [k.main(s.at ? '定时发布' : '发布', () => publish(k, s.review, s.at ? new Date(s.at).getTime() : undefined)()), k.button('再改改', () => { s.review = null })])
+        h('div', { class: 'acts' }, [k.main(s.at ? '定时发布' : '发布', () => publish(k, s.review, s.at ? when(s.at) : undefined)()), k.button('再改改', () => { s.review = null })])
       ]),
       s.history && h('section', { class: 'sheet' }, [s.history.length ? h('ul', s.history.map(x => k.row(x.id, stamp(x.at), x.title, k.act('换回这份', async () => { await editor.restore(x.id); k.say('换回来了，刚才那份也留着') })))) : k.none('还没有以前的样子'), k.button('收起', () => { s.history = null })]),
       text('标题', meta.title, v => { meta.title = v }, { id: 'f-title', maxlength: 200 }),
@@ -416,4 +416,4 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
   })
 }
 
-export default (host, options) => definePlugin(writingPlugin({ menus: [{ path: '/writing', title: '写作', component: createPage(host, { path: '/writing', ...options }) }] }))
+export default (host, options) => writingPlugin({ blocks: [{ id: 'all', path: '/writing', title: '写作', component: createPage(host, { path: '/writing', ...options }), fits: ['page'] }] })

@@ -5,12 +5,14 @@ import { createForms } from './forms.js'
 import { createImages } from './images.js'
 import { createPosts } from './posts.js'
 import { createBody, createDesk } from './shelf.js'
+import { inZone, stamp } from './time.js'
 
 const TOP = ['posts', 'pages', 'images', 'data', 'desk']
-const two = n => String(n).padStart(2, '0'), clock = () => { const d = new Date(); return `${two(d.getHours())}:${two(d.getMinutes())}` }
+const clock = () => stamp(Date.now()).slice(11)
 
 /** failed(错误) 草稿没存上，clash() 别的窗口先存过，不给就由页面自己说。reactive 是 Vue 的 */
 export const createStore = (host, { failed, clash, reactive = x => x } = {}) => {
+  inZone(host)
   const tell = { failed, clash }, use = { reactive }, open = [] // open 是现在开着的写作页
   const s = reactive({ tabs: [] }) // 看过哪几栏，最近的在前。每一页显示自己有的里面最近的
   const pages = []

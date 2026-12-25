@@ -147,6 +147,20 @@ def test_diff_hides_all_of_them():
             assert "秘密" not in str(diff(a, b)), text
 
 
+def test_diff_follows_a_password_to_other_lines():
+    """引号没关、键名折成几行、用代号引到别处的，写着密码的每一行都盖住，别的行照常。"""
+    for head in (
+        'password: "前\n秘密: 一\n秘密二"', "password: '前\n秘密''\n秘密: 二'", '"pass\\\n  word": 秘密', '? "pass\\\n  word"\n: 秘密',
+        "x: &a 秘密\npassword: *a", "x: &k password\n*k : 秘密",
+    ):
+        a = f"---\ntitle: 甲\n{head}\ntags: 乙\n---\n正文\n"
+        for b in (a.replace("秘密", "秘密改"), a.replace("正文", "新的"), ""):
+            assert "秘密" not in str(diff(a, b)) + str(diff(b, a)), head
+        assert ["a", "tags: 丙"] in diff(a, a.replace("乙", "丙")), head
+    old = "---\ntitle: it's *甲* & 乙\npassword: 秘密\n---\n"
+    assert ["g", "title: it's *甲* & 乙"] in diff(old, old.replace("秘密", "秘密改"))
+
+
 def test_diff_leaves_the_body_alone():
     old = "---\ntitle: 甲\n---\n正文\n"
     lines = diff(old, old + "\npassword:\n\n- 电话 13800138000\n")

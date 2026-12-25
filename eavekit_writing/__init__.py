@@ -12,13 +12,14 @@ class Writing(Plugin):
     title = "写作"
     tags = ("内容", "网站")
     protocol = "0.1"
-    version = "0.2.16"
+    version = "0.2.17"
     project = "eavekit/eavekit-plugin-writing"
     depends = ("eavekit/eavekit-plugin-safety >=0.1,<0.2",)
     suggests = ("eavekit/eavekit-plugin-publish >=0.2,<0.3",)
     needs = ("vault",)
     uses = ("content",)
     metadata = Base.metadata
+    sealed = (("writing_drafts", "sealed", "writing.draft"), ("writing_history", "sealed", "writing.draft"))
     permissions = (Permission("writing:edit", "写文章和改资料", "写作"),)
     settings = (
         Setting("writing_folder", "网站文件夹", "", "装了发布插件就不用填。直接读写这个文件夹里的文章", careful=True),
