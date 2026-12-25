@@ -40,6 +40,12 @@ def test_can_be_made_without_arguments():
     assert Writing().name == "writing"
 
 
+def test_numbers_have_limits():
+    """数字设置都要有范围，不然设置页能存下让插件出错的值。"""
+    numbers = [s for s in Writing.settings if type(s.default) is int]
+    assert numbers and all(s.least is not None and s.most is not None for s in numbers)
+
+
 def test_can_be_found():
     """后台安装靠安装包里的入口点找到插件类。"""
     here = [e for e in entry_points(group="eavekit.plugins") if e.name == Writing.name]

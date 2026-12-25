@@ -53,7 +53,7 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 | `writing_pages` | 单页在哪 | `content/pages` | 关于、更新记录这些 |
 | `writing_images` | 文章图片的网址 | `assets/image/posts` | 文件放在 `public/` 下面同样的位置 |
 | `writing_data` | 资料在哪 | `data` | 友链、项目、奖项、节点的 `.yml` 文件 |
-| `writing_hours` | 时区 | 8 | 比世界时早几小时，写日期用 |
+| `writing_hours` | 时区 | 8 | 比世界时早几小时，写日期用，-12 到 14 |
 
 ## 权限
 
@@ -96,6 +96,10 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.3
+
+时区只收 -12 到 14，填错不会再让写日期出错。设置不合范围的当没填。没有升级步骤，能直接退回 0.2.2。
 
 ### 0.2.2
 

@@ -2,6 +2,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from eavekit import Refuse
 from samples import LINKS, LOCKED, OPEN, PNG, STONES, edit, publish
 from sqlalchemy import select
 
@@ -44,6 +45,13 @@ def test_images_go_with_the_post(desk):
     folder = desk.root / "public/assets/image/posts" / pid
     assert [f.name for f in folder.iterdir()] == [used] and unused != used
     assert desk.admin.get(f"{url}/{used}").status_code == 404
+
+
+def test_wrong_zone_still_writes(desk):
+    desk.host.stored["writing_hours"] = 99  # 早就存着的，当没填
+    assert desk.admin.post("/admin/posts", json={"title": "时区"}).status_code < 300
+    with pytest.raises(Refuse):
+        desk.kit.clean_setting("writing_hours", 99)
 
 
 def test_changes_before_publish(desk):

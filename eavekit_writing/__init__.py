@@ -11,7 +11,7 @@ class Writing(Plugin):
     name = "writing"
     title = "写作"
     protocol = "0.1"
-    version = "0.2.2"
+    version = "0.2.3"
     needs = ("vault",)
     uses = ("content",)
     metadata = Base.metadata
@@ -22,7 +22,7 @@ class Writing(Plugin):
         Setting("writing_pages", "单页在哪", "content/pages", "关于、更新记录这些"),
         Setting("writing_images", "文章图片的网址", "assets/image/posts", "文件放在 public/ 下面同样的位置"),
         Setting("writing_data", "资料在哪", "data", "友链、项目、奖项、节点的 .yml 文件"),
-        Setting("writing_hours", "时区", 8, "比世界时早几小时，写日期用"),
+        Setting("writing_hours", "时区", 8, "比世界时早几小时，写日期用，-12 到 14", least=-12, most=14),
     )
     on = {"publish.returned": "take_back"}
     large_bodies = (("POST", "/admin/posts/{pid}/draft"), ("POST", "/admin/posts/{pid}/images"), ("POST", "/admin/data/{name}"),
