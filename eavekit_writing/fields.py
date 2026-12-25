@@ -56,6 +56,7 @@ class Item(BaseModel):
     after: Key | None = None  # 日期不能早于哪一项
     default: Any = None  # 空着时网站用什么，只拿来提示
     must: bool = False  # 不能空着
+    more: bool = False  # 少用的，后台收进“更多”
     careful: bool = False  # 换成新的要重新验证身份，收款码、收款链接要写
     size: int = Field(11, ge=4, le=32)  # 像素图新画时几格见方
     color: Key | None = None  # 像素图用同一处哪个颜色字段来画

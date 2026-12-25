@@ -13,6 +13,8 @@
 - 文章能先藏起来，也能定好什么时候发。
 - 特殊类型的页面，像项目介绍，能新建、停用，多出来的几项直接填。有哪几种由网站说。
 - 关于、更新记录这些单页，和友链、项目、奖项、时间线上的节点也能改。
+- 能改的都在“资料”一张目录里，常改的在前，少用的收起来，能搜名字，也能搜写过的字。
+- 一个项目的介绍、按钮、问答和正文在一处改，一次发布。
 - 公告、赞助这些零碎内容也能改，能增删、排序、换图，小图标一格一格点着画。有哪些能改由网站说。
 - 图片列出多大、谁在用，点一下就跳过去。没人用的能删，换图网址不变。
 - 新图片先压缩，拍摄位置也就去掉了。带密码的文章只按标题搜，密码不往外给。
@@ -40,12 +42,12 @@ kit = Kit(Site(), [Writing()])
 import writing, { createPage, createSays, createStore } from 'eavekit-writing-web/page.js'
 
 const store = createStore(host, { failed, clash })   // 草稿没存上、别的窗口先存过时怎么提醒，不给就由页面自己说
-const posts = createPage(host, { store, path: '/posts', tabs: ['posts', 'pages', 'images'], preview, picture })
-const facts = createPage(host, { store, path: '/data', tabs: ['data', 'forms'] })
+const posts = createPage(host, { store, path: '/posts', tabs: ['posts', 'images'], preview, picture })
+const facts = createPage(host, { store, path: '/data', tabs: ['desk'], preview, picture })
 ```
 
-- `store` 里有 `posts`、`data`、`images`、`forms`、`editor`，拿来接快捷键和链接：`open(编号)` 打开一篇，`write()` 新写一篇，`show('links')`、`show('sponsor')` 去那一栏，`unsaved()` 还有没有没存、没发布的。前三个出错会抛出来。
-- `tabs` 是这一页放哪几栏：`posts`、`pages`、`images`、`data`、`forms`（网站的全部表单）。都不写就是一页全放。分成两页的用同一个 `store`，写了 `path`，要去的那页没开着会用 `host.go` 过去。
+- `store` 里有 `posts`、`data`、`images`、`forms`、`desk`、`editor`，拿来接快捷键和链接：`open(编号)` 打开一篇，`write()` 新写一篇，`show('links')`、`show('sponsor')` 去那一栏，`unsaved()` 还有没有没存、没发布的。前三个出错会抛出来。
+- `tabs` 是这一页放哪几栏：`posts`、`images`、`desk`（资料的目录，表单、单页都从里面打开，单页也在那一页写）。不要目录、想平铺的，写 `pages`、`data`、`forms`。都不写就是一页全放。分成两页的用同一个 `store`，写了 `path`，要去的那页没开着会用 `host.go` 过去。
 - `preview(文章)` 返回正文排好的 HTML，或者它的 Promise，标题和日期不用管。页面原样放进去，脚本这些要先去掉。
 - `picture(图片)` 返回缩略图的地址，图片有 `path` 和 `url`。不给就没有缩略图。
 - `createSays(store)` 是操作记录里每种动作的说法：`{ 动作: 记录 => 一句话 }`。
@@ -111,6 +113,42 @@ rows:
 
 
 内容写在 `名字.yml`，一项一行，空着的不写。后台只写这一个文件和新换的图。图片放在图片文件夹的 `form/` 里，存成网址；换图时另起新名字，不会看到旧的，发布前新旧两张并排看。要看得到旧图，发布插件的 `publish_paths` 加上 `public/assets/image/posts/form/*`。改列表时只动改过的那条，紧挨在一条上面的注释跟着它走；写成 `[…]` 一整行的列表会重排成一条一行。列表里的字段不能叫 `at`，后台用它记原来排第几。网站要把这些当纯文字，自己转义。
+
+字段写 `more: true` 是少用的，后台收进“更多”；里面有没填或写错的，打开就展开。
+
+### 资料的目录
+
+`writing_data` 里放一份 `desk.yml`，说怎么分组、谁在前，不放就全列出来：
+
+```yaml
+- group: 常改的                       # 第一组画得醒目些
+  items:
+    - sponsor                         # 表单的名字
+    - words/公告                      # 只要其中一组
+    - { go: page:about, name: 关于 }  # 单页，name 是换个叫法
+    - type:panel                      # 一种类型的页面，能新建
+- group: 不常改的
+  fold: true                          # 平时收起来
+  items: [links]
+```
+
+没写到的归到“别的”，不会找不着；写了网站里没有的，后台会说。
+
+一条就是一整个东西的，像项目，在它的表单里写 `each`，和 `rows` 一起用：
+
+```yaml
+title: 项目
+each:
+  key: id                             # 每条用哪个字段认
+  page: project-{id}                  # 正文是哪个单页，没有就能新建
+  form: '{id}'                        # 有同名的表单，也归它
+  lists: { project-pages: project }   # 别的表单里，列表用哪个字段写着它的 key
+rows:
+  name: 项目
+  fields: [{ key: id, name: id, kind: line, must: true }, { key: name, name: 名字, kind: line }]
+```
+
+后台先选是哪一个，再改它的全部，一次发布；归到它名下的不再单独列。几份文件是一份接一份写的，中间哪份没成，前面的已经发了，再点一次只发剩下的。
 
 ### 特殊类型的页面
 
@@ -182,12 +220,13 @@ rows:
 | `GET /admin/posts/{pid}/history` | `writing:edit` | 这篇草稿以前的样子 |
 | `GET /admin/posts/{pid}/history/{hid}` | `writing:edit` | 看以前的一份，要恢复就把它再存一次草稿 |
 | `GET /admin/pages` | `writing:edit` | 单页列表，和有哪几种特殊类型。编号是 `page:文件名`，拿它去用上面文章的接口 |
-| `POST /admin/pages` | `writing:edit` | 新建一页特殊类型的：`type`、`title`、`name` 文件名。先是草稿 |
+| `POST /admin/pages` | `writing:edit` | 新建一页特殊类型的：`type`、`title`、`name` 文件名。先是草稿。`type` 空着只能建 `each` 里某一条的正文 |
 | `GET /admin/images` | `writing:edit` | 文章里的图片，多大，谁在用，哪几份没读到 |
 | `POST /admin/images/remove` | `writing:edit` | 删掉没人用的图，一次最多 100 张。有哪份内容没读到就先不让删 |
 | `POST /admin/images/replace` | `writing:edit` | 换一张图，格式要一样，网址不变 |
 | `GET /admin/data/{name}` | `writing:edit` | 读一份资料 |
 | `POST /admin/data/{name}` | `writing:edit` | 写一份资料，带 `check=1` 只看改动 |
+| `GET /admin/desk` | `writing:edit` | 资料的目录：分好的组、各样现在怎样、哪些收在别人里面。带 `q` 就多一份找到的 `found` |
 | `GET /admin/forms` | `writing:edit` | 网站有哪几份能改的表单 |
 | `GET /admin/forms/{name}` | `writing:edit` | 一份表单：有哪些字段，现在写着什么，图片的内容 |
 | `POST /admin/forms/{name}` | `writing:edit` | 改一份表单，只送改了的，空着就是去掉。新图写成 `{"new": base64}`，列表每条带上原来的 `at`。带 `check=1` 只看改动和新旧两张图。换了 `careful` 的要刚验证过身份 |
@@ -207,6 +246,13 @@ rows:
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.14
+
+- 资料页换成一张目录：按网站的 `desk.yml` 分组，常改的在前，能搜。站点用 `tabs: ['desk']`，原来的写法照样能用。
+- 表单多了 `each`：一个项目的介绍、专门的表单、按钮问答和正文在一处改，一次发布。
+- 字段多了 `more`，少用的收进“更多”。
+- 手机上按返回，先回上一层。填了又清空的不再算改过。
 
 ### 0.2.13
 

@@ -4,6 +4,7 @@ export { createEditor } from './editor.js'
 export { createImages, redraw } from './images.js'
 export { createPosts } from './posts.js'
 export { asPicture, createForm, createForms, createWords } from './forms.js'
+export { createBody, createDesk, together } from './shelf.js'
 export { createSays, createStore } from './store.js'
 export { insert, shrink, TOOLS, wrap } from './typing.js'
 

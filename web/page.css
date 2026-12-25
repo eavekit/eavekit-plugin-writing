@@ -73,6 +73,31 @@
 [data-plugin="writing"] .paint [data-v="+"] { background: color-mix(in srgb, var(--ink) 45%, transparent) }
 [data-plugin="writing"] .paint [data-v="o"] { background: var(--ink); animation: writing-blink 1s step-end infinite }
 [data-plugin="writing"] .dots { width: 28px; height: 28px; fill: var(--ink); vertical-align: middle }
+[data-plugin="writing"] .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 28px }
+[data-plugin="writing"] .go { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; width: 100%; min-height: 48px; padding: 10px 14px; text-align: left; white-space: normal; overflow-wrap: anywhere }
+[data-plugin="writing"] .grid:not(.top) .go { flex-flow: row wrap; align-items: center; justify-content: space-between }
+[data-plugin="writing"] .top .go { min-height: 72px; background: light-dark(color-mix(in oklab, var(--sun, #b93520) 24%, var(--tile, transparent)), color-mix(in oklab, var(--sun, #b93520) 11%, var(--tile, transparent))); border-color: transparent }
+[data-plugin="writing"] .top .go:hover:enabled { border-color: currentColor }
+[data-plugin="writing"] .go small:empty { display: none }
+[data-plugin="writing"] .go small.bad { color: var(--bad, light-dark(#a3201a, #ff9b8f)) }
+[data-plugin="writing"] .found { display: grid; gap: 10px }
+[data-plugin="writing"] :is(.fold, .more, details.sheet) > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; line-height: 1.5; list-style: none }
+[data-plugin="writing"] :is(.fold, .more, details.sheet) > summary::-webkit-details-marker { display: none }
+[data-plugin="writing"] :is(.fold, .more, details.sheet) > summary::before { content: "+"; width: 14px; text-align: center }
+[data-plugin="writing"] :is(.fold, .more, details.sheet)[open] > summary::before { content: "−" }
+[data-plugin="writing"] .fold > summary { font-size: 1.05em; font-weight: 700 }
+[data-plugin="writing"] .more { margin-bottom: 12px }
+[data-plugin="writing"] .more > summary { color: var(--quiet) }
+[data-plugin="writing"] details.sheet { margin-bottom: 10px; padding: 4px 16px }
+[data-plugin="writing"] details.sheet[open] { padding-bottom: 16px }
+[data-plugin="writing"] details.sheet > summary small { margin-left: auto; text-align: right }
+[data-plugin="writing"] .crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px }
+[data-plugin="writing"] .crumb .link { min-height: 44px }
+[data-plugin="writing"] .who { display: flex; align-items: center; gap: 14px; margin-bottom: 16px }
+[data-plugin="writing"] .who h3 { margin: 0 }
+[data-plugin="writing"] .who .dots { width: 44px; height: 44px }
+[data-plugin="writing"] .bar:not(:empty) { position: sticky; z-index: 1; bottom: var(--nav, 0px); margin: 0 0 16px; padding: 10px 0; background: var(--ground, Canvas) }
+@media (max-width: 700px) { [data-plugin="writing"] .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @keyframes writing-blink { 50% { opacity: .25 } }
 @media (prefers-reduced-motion: reduce) { [data-plugin="writing"] .paint [data-v="o"] { animation: none; background: repeating-linear-gradient(45deg, var(--ink) 0 3px, transparent 3px 6px) } }
 }

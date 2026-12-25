@@ -1,6 +1,6 @@
 {
   "name": "eavekit-writing-web",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "private": true,
   "type": "module",
   "exports": {
@@ -20,6 +20,7 @@
     "parts.js",
     "pixels.js",
     "posts.js",
+    "shelf.js",
     "store.js",
     "typing.js"
   ],

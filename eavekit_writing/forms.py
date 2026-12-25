@@ -8,12 +8,13 @@ import math
 import re
 from collections.abc import Callable
 from hashlib import sha256
+from typing import Annotated
 
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, model_validator
 from sqlalchemy.orm import Session
 
 from .diff import diff
-from .fields import Help, Item, Name, apart, clean, in_order, inside, keep, listed, put_rows, told
+from .fields import Help, Item, Key, Name, apart, clean, in_order, inside, keep, listed, put_rows, told
 from .files import Changed, Missing, Refused, version
 from .pictures import FORMS, kind_of
 from .private import private
@@ -45,11 +46,26 @@ class Rows(BaseModel):
         return self
 
 
+class Each(BaseModel):
+    """一条就是一整个东西，像一个项目：它的正文、专门的一份表单、别的列表里写着它的几条，都在打开它以后改。{id} 换成它的 key。"""
+    key: Key = "id"
+    page: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]*\{id\}[a-z0-9-]*$", max_length=60)] | None = None  # 正文是哪个单页
+    form: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]*\{id\}[a-z0-9-]*$", max_length=60)] | None = None  # 有这份表单的，也归它
+    lists: dict[str, Key] = Field({}, max_length=10)  # {别的表单: 那边的列表用哪个字段写着它的 key}
+
+    def page_of(self, mine: str) -> str:
+        return self.page.replace("{id}", mine) if self.page else ""
+
+    def form_of(self, mine: str) -> str:
+        return self.form.replace("{id}", mine) if self.form else ""
+
+
 class Form(BaseModel):
     title: Name
     order: float = Field(math.inf, allow_inf_nan=False)  # 后台按它排各栏，小的在前，不写的在后
     groups: list[Group] = Field([], max_length=20)
     rows: Rows | None = None
+    each: Each | None = None
 
     @model_validator(mode="after")
     def once(self):
@@ -58,6 +74,8 @@ class Form(BaseModel):
         if self.rows:  # 当成只有一个列表的表单，页面不用另外认
             whole = Item(key=ROWS, kind="list", **self.rows.model_dump(include={"name", "most", "help"}), fields=self.rows.fields)
             self.groups = [Group(group=self.rows.name, fields=[whole])]
+        if self.each and not (self.rows and any(f.key == self.each.key and f.kind == "line" for f in self.rows.fields)):
+            raise ValueError("each 只能和 rows 一起写，key 要指着里面一个 line 字段")
         self.items  # noqa: B018
         return self
 
@@ -107,9 +125,9 @@ class Images:
         return {f"public{url}": content for url, content in self.fresh.items() if self.desk.store.read(self.db, f"public{url}") is None}
 
 
-def _title(item: Item, row: dict) -> str:
-    """这一条叫什么：第一个写了的一行字。"""
-    return next((str(row[f.key]) for f in item.fields if f.kind == "line" and row.get(f.key)), "")
+def title_of(item: Item, row: dict, skip: str = "") -> str:
+    """这一条叫什么：第一个写了的一行字。skip 是不算名字的那个字段。"""
+    return next((str(row[f.key]) for f in item.fields if f.kind == "line" and f.key != skip and row.get(f.key)), "")
 
 
 class Forms:
@@ -131,6 +149,15 @@ class Forms:
                 out.append((math.inf, {"name": name, "title": TITLES.get(name, name), "unread": e.why}))
         return [row for _, row in sorted(out, key=lambda x: x[0])]
 
+    def fits(self, db: Session, page: str) -> bool:
+        """这个文件名是不是哪一条的正文，像 project-甲。这样的单页才能不写类型就新建。"""
+        for x in self.names(db):
+            if x["unread"] or not (each := self._form(db, x["name"]).each) or not each.page:
+                continue
+            if any(each.page_of(str(row.get(each.key, ""))) == page for row in listed(self.now(db, x["name"])[4].get(ROWS)) if row.get(each.key)):
+                return True
+        return False
+
     def _form(self, db: Session, name: str) -> Form:
         if not NAME.fullmatch(name):
             raise Missing
@@ -143,7 +170,7 @@ class Forms:
         except ValidationError as e:
             raise Refused(f"网站仓库里的 {name}{FORM} 写得不对，{told(e)}") from e
 
-    def _now(self, db: Session, name: str) -> tuple[Form, str, str, str, dict]:
+    def now(self, db: Session, name: str) -> tuple[Form, str, str, str, dict]:
         form, (path, text, mark) = self._form(db, name), self.desk._data(db, name)
         now = load(text or "")
         if form.rows:
@@ -154,7 +181,7 @@ class Forms:
 
     def read(self, db: Session, name: str) -> dict:
         """values 里 list 是一条一条的，at 是第几条。odd 是手写的不合要求的，说出来，不替他改。"""
-        form, _, _, mark, now = self._now(db, name)
+        form, _, _, mark, now = self.now(db, name)
         images, values, odd, seen = Images(self.desk, db, name), {}, [], set()
 
         def one(item, value, where):
@@ -179,12 +206,12 @@ class Forms:
                 continue
             values[key] = [{"at": i, **{f.key: got for f in item.fields if (got := one(f, row.get(f.key), f"{key}.{i}.{f.key}")) is not None}}
                            for i, row in enumerate(rows)]
-        return {"title": form.title, "groups": form.model_dump()["groups"], "values": values, "odd": odd, "base": mark,
+        return {"title": form.title, "each": form.each and form.each.model_dump(), "groups": form.model_dump()["groups"], "values": values, "odd": odd, "base": mark,
                 "pictures": {url: images.data(url) for url in sorted(seen)}}
 
     def save(self, db: Session, name: str, base: str, values: dict, check: bool = False, confirm: Callable[[str], None] | None = None) -> dict:
         """values 只送改了的，None 是去掉这一项。换了要小心的，先过 confirm。"""
-        form, path, text, mark, now = self._now(db, name)
+        form, path, text, mark, now = self.now(db, name)
         if mark != base:
             raise Changed
         items, images = form.items, Images(self.desk, db, name, new=True)
@@ -208,7 +235,7 @@ class Forms:
                     origins[key] = [given.get("at") for given in value or []]
                     for row, given in zip(fresh[key] or [], value or [], strict=True):
                         was = old[given["at"]] if given.get("at") is not None else {}
-                        self._compare(item.fields, was, row, _title(item, row), images, pairs, careful)
+                        self._compare(item.fields, was, row, title_of(item, row), images, pairs, careful)
             except ValueError as e:
                 raise Refused(f"{item.name}：{e}") from e
         try:

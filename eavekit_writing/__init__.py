@@ -12,7 +12,7 @@ class Writing(Plugin):
     title = "写作"
     tags = ("内容", "网站")
     protocol = "0.1"
-    version = "0.2.13"
+    version = "0.2.14"
     project = "eavekit/eavekit-plugin-writing"
     depends = ("eavekit/eavekit-plugin-safety >=0.1,<0.2",)
     suggests = ("eavekit/eavekit-plugin-publish >=0.2,<0.3",)

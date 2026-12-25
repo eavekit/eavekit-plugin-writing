@@ -5,6 +5,7 @@ import { asPicture, createSays, createStore as makeStore, FILES, insert, redraw,
 import { FIELDS, fill, nameOf, START } from './fields.js'
 import { changes, page, size, stamp } from './parts.js'
 import { Paint, small } from './pixels.js'
+import { together } from './shelf.js'
 
 const cut = (text, by) => text.split(by).map(x => x.trim()).filter(Boolean)
 const local = t => stamp(t).replace(' ', 'T')
@@ -16,22 +17,23 @@ export { createSays }
 export const createStore = (host, options) => makeStore(host, { reactive, ...options })
 
 /** 都可以不写：
- * tabs 这一页放哪几栏：posts、pages、images、data、forms（网站的全部表单）。分成几页的，用同一份 store
+ * tabs 这一页放哪几栏：posts、images、desk（资料的目录，资料、表单、单页都在里面）。分成几页的，用同一份 store。
+ *   不要目录、想平铺的，还能写 pages、data、forms（网站的全部表单）
  * path 这一页的地址，写了的话，store.open、show 会自己过来
  * preview(文章) 返回正文排好的 HTML，或者它的 Promise。会执行的东西由站点先去掉
  * picture(图片) 返回缩略图的地址，图片有 path 和 url */
 export const createPage = (host, { store = createStore(host), tabs, path, preview, picture } = {}) => {
-  const { posts, data, images, forms, editor } = store
+  const { posts, data, images, forms, editor, desk: map } = store
   const has = tab => !tabs || tabs.includes(tab) || tabs.includes('forms') && tab.startsWith('form:')
   const mine = { path, has }
   store.pages.push(mine)
   const own = () => Object.keys(FILES).filter(key => !forms.s.items.some(x => x.name === key)) // 网站自己放了表单的，用那一栏改
   const bar = () => {
-    const all = { posts: [['posts', '文章']], pages: [['pages', '单页']], data: own().length ? [['data', '资料']] : [], forms: forms.s.items.map(x => [`form:${x.name}`, x.title]), images: [['images', '图片']] }
-    return (tabs ?? Object.keys(all)).flatMap(t => all[t] ?? all.forms.filter(([key]) => key === t))
+    const all = { posts: [['posts', '文章']], desk: [['desk', '资料']], pages: [['pages', '单页']], data: own().length ? [['data', '资料']] : [], forms: forms.s.items.map(x => [`form:${x.name}`, x.title]), images: [['images', '图片']] }
+    return (tabs ?? ['posts', 'desk', 'images']).flatMap(t => all[t] ?? all.forms.filter(([key]) => key === t))
   }
   const now = () => { const keys = bar().map(([key]) => key); return store.s.tabs.find(t => keys.includes(t)) ?? keys[0] }
-  const writing = () => has('posts') && editor.s.post
+  const writing = () => editor.s.post && has(store.home(editor.s.post.id))
   const load = async () => {
     await forms.load().catch(() => {}) // 表单读不到，别的栏照常
     const tab = now()
@@ -72,9 +74,9 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
       h('div', { class: 'acts' }, [h('button', { class: 'main', disabled: k.s.busy }, '新建'), k.button('取消', () => { k.s.fresh = null })])
     ])
   }
-  const papers = k => {
+  const papers = (k, only) => {
     if (k.s.fresh) return newPage(k)
-    const groups = posts.groups()
+    const groups = posts.groups().filter(g => !only || g.type === only)
     return [
       posts.s.typesUnread && h('p', { class: 'bad' }, posts.s.typesUnread),
       ...groups.map(g => (g.type || g.pages.length > 0) && h('section', { key: g.type, class: 'group', 'aria-label': g.name || '单页' }, [
@@ -196,13 +198,13 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
         index >= 0 && k.button('删掉这条', () => { const was = nameOf(data.s.files[kind].items[index]), undo = data.change(kind, items => items.splice(index, 1)); k.s.form = null; k.say(`删了${was}，还没发布`, undo) })])
     ])
   }
-  const facts = k => {
-    const { s } = data, kinds = own().filter(key => s.files[key]), kind = kinds.includes(s.tab) ? s.tab : kinds[0]
+  const facts = (k, only) => {
+    const { s } = data, kinds = own().filter(key => s.files[key] && (!only || key === only)), kind = kinds.includes(s.tab) ? s.tab : kinds[0]
     const edit = i => { k.s.form = { kind, index: i, now: { ...i < 0 ? START[kind] : s.files[kind].items[i] } } }
     if (k.s.form) return form(k)
     if (k.s.parts) return check(k, '资料', data)
     return [
-      k.tabs(kind, kinds.map(key => [key, FILES[key]]), tab => { s.tab = tab }),
+      !only && k.tabs(kind, kinds.map(key => [key, FILES[key]]), tab => { s.tab = tab }),
       kinds.length ? [
         h('div', { class: 'acts' }, [k.button('加一条', () => edit(-1)), ...ready(k, '资料', data)]),
         h('ul', s.files[kind].items.map((x, i) => k.row(i, x.icon ? h('span', [small(x.icon, x.day), ' ', nameOf(x)]) : nameOf(x), [x.date ?? x.since, x.tagline ?? x.text ?? x.prize].filter(Boolean).map(String), k.button('改', () => edit(i)))))
@@ -230,27 +232,35 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
           : kind === 'pick' ? h('select', { value: now ?? '', onChange: type }, ['', ...item.choices].map(v => h('option', { value: v }, v || (hint ? `不写，就是${hint}` : '不写'))))
             : h('input', { ...more, ...kind === 'date' ? { type: 'date' } : { type: 'text' }, ...kind === 'number' ? { inputmode: 'numeric' } : {}, ...kind === 'when' && !hint ? { placeholder: '2026、2026-12 或 2026-12-25' } : {}, ...kind === 'color' && !hint ? { placeholder: '#6f86ea' } : {} }), notes])
   }
-  const called = (item, row) => item.fields.filter(f => f.kind === 'line').map(f => row[f.key]).find(Boolean) || '没写名字'
+  /** 一组字段，少用的收进“更多”。里面有要改的，一打开就展开 */
+  const some = (key, fields, draw, hot) => {
+    const less = fields.filter(f => f.more), names = less.map(f => f.name)
+    return [...fields.filter(f => !f.more).map(draw), less.length > 0 && h('details', { key: `more ${key}`, class: 'more', onVnodeMounted: ({ el }) => { el.open = less.some(hot) } }, [h('summary', `更多：${names.slice(0, 4).join('、')}${names.length > 4 ? '等' : ''}`), ...less.map(draw)])]
+  }
+  const blank = v => v == null || v === ''
+  const called = (item, row, skip) => item.fields.filter(f => f.kind === 'line' && f.key !== skip).map(f => row[f.key]).find(Boolean) || '没写名字'
   const also = (item, row) => { const [, ...rest] = item.fields.filter(f => ['line', 'when', 'date', 'pick', 'number'].includes(f.kind) && row[f.key]).sort((a, b) => (b.kind === 'line') - (a.kind === 'line')); return rest.slice(0, 3).map(f => String(row[f.key])).join('　') }
-  const rows = (k, box, item) => {
-    const list = box.s.values[item.key], { form } = k.s, edit = (index, now) => { k.s.form = { key: item.key, index, now } }
+  // only 是只看写着某一个的那几条：{ key, value }。open(条) 给的话，点开去别处改
+  const rows = (k, box, whole, { only, open } = {}) => {
+    const fields = whole.fields.filter(f => f.key !== only?.key), item = { ...whole, fields }, by = box.s.each?.key
+    const list = box.s.values[item.key], { form } = k.s, seen = (list ?? []).map((x, i) => i).filter(i => !only || list[i][only.key] === only.value), edit = (index, now) => { k.s.form = { box: box.name, key: item.key, index, now } }
     const change = (said, f) => () => { k.s.sent = false; k.say(said, box.change(item.key, f)) }
     if (box.s.odd.includes(item.key)) return h('p', { class: 'bad' }, `${item.name}在仓库里写的格式不对，先去那边改好`)
-    if (form?.key === item.key) {
-      const { index, now } = form, name = called(item, now)
+    if (form?.key === item.key && form.box === box.name) {
+      const { index, now } = form, name = called(item, now, by), wrong = f => box.s.odd.includes(`${item.key}.${now.at}.${f.key}`)
       return h('form', { class: 'sheet', onSubmit: e => { e.preventDefault(); k.s.form = null; change(`${index < 0 ? '加了' : '改了'}${name}，还没发布`, l => { if (index < 0) l.push(now); else l[index] = now })() } }, [
-        h('h3', index < 0 ? '加一条' : '改这一条'), ...item.fields.map(f => say(k, box, f, now[f.key], v => { now[f.key] = v }, box.s.odd.includes(`${item.key}.${now.at}.${f.key}`) && now[f.key] === undefined, now)),
+        h('h3', index < 0 ? '加一条' : '改这一条'), ...some(`${item.key} ${now.at}`, fields, f => say(k, box, f, now[f.key], v => { now[f.key] = v }, wrong(f) && now[f.key] === undefined, now), f => wrong(f) || f.must && blank(now[f.key])),
         h('div', { class: 'acts' }, [h('button', { class: 'main', disabled: k.s.busy }, '好'), k.button('取消', () => { k.s.form = null }), index >= 0 && k.button('删掉这条', () => { k.s.form = null; change(`删了${name}，还没发布`, l => l.splice(index, 1))() })])])
     }
-    const move = (i, to) => change(`${called(item, list[i])}挪到第 ${to + 1} 个，还没发布`, l => l.splice(to, 0, ...l.splice(i, 1))), off = !!form
-    const told = [box.s.groups.every(g => g.group !== item.name) && item.name, item.help].filter(Boolean).join('，') // 标题已经是这个名字的，不再说一遍
+    const move = (i, to, n) => change(`${called(item, list[i], by)}挪到第 ${n + 1} 个，还没发布`, l => l.splice(to, 0, ...l.splice(i, 1))), off = !!form
+    const told = [!only && box.s.groups.every(g => g.group !== item.name) && item.name, item.help].filter(Boolean).join('，') // 标题已经是这个名字的，不再说一遍
     return [told && h('small', told),
-      list?.length ? h('ul', list.map((x, i) => h('li', { key: `${x.at ?? 'new'}-${i}` }, [
+      seen.length ? h('ul', seen.map((i, n) => [list[i], i, n]).map(([x, i, n]) => h('li', { key: `${x.at ?? 'new'}-${i}` }, [
         ...item.fields.filter(f => f.kind === 'pixels' && x[f.key]).map(f => small(x[f.key], x[f.color])),
-        ...item.fields.filter(f => f.kind === 'image' && box.src(x[f.key])).map(f => h('img', { src: box.src(x[f.key]), alt: `${called(item, x)}的${f.name}` })),
-        h('div', { class: 'what' }, [h('b', called(item, x)), h('small', also(item, x)), ...item.fields.filter(f => f.kind === 'switch' && !(x[f.key] ?? f.default === true)).map(f => h('small', `没开“${f.name}”`))]),
-        h('div', { class: 'acts' }, [k.button('↑', move(i, i - 1), { disabled: off || !i, 'aria-label': `${called(item, x)}往前挪` }), k.button('↓', move(i, i + 1), { disabled: off || i === list.length - 1, 'aria-label': `${called(item, x)}往后挪` }), k.button('改', () => edit(i, { ...x }), { disabled: off })])]))) : k.none('还没有'),
-      h('div', { class: 'acts' }, k.button('加一条', () => edit(-1, {}), { disabled: off || (list?.length ?? 0) >= item.most }))]
+        ...item.fields.filter(f => f.kind === 'image' && box.src(x[f.key])).map(f => h('img', { src: box.src(x[f.key]), alt: `${called(item, x, by)}的${f.name}` })),
+        h('div', { class: 'what' }, [h('b', called(item, x, by)), h('small', also(item, x)), ...item.fields.filter(f => f.kind === 'switch' && !(x[f.key] ?? f.default === true)).map(f => h('small', `没开“${f.name}”`))]),
+        h('div', { class: 'acts' }, [k.button('↑', move(i, seen[n - 1], n - 1), { disabled: off || !n, 'aria-label': `${called(item, x, by)}往前挪` }), k.button('↓', move(i, seen[n + 1], n + 1), { disabled: off || n === seen.length - 1, 'aria-label': `${called(item, x, by)}往后挪` }), open?.(x) ? k.button('打开', open(x), { disabled: off }) : k.button('改', () => edit(i, { ...x }), { disabled: off })])]))) : k.none('还没有'),
+      h('div', { class: 'acts' }, k.button('加一条', () => edit(-1, only ? { [only.key]: only.value } : {}), { disabled: off || (list?.length ?? 0) >= item.most }))]
   }
   const LOOK = {
     note: (box, fields) => {
@@ -260,17 +270,94 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
     },
     console: (box, fields) => h('pre', { class: 'term', tabindex: 0 }, fields.filter(f => ['line', 'long', 'lines'].includes(f.kind)).map(box.seen).flat().filter(Boolean).join('\n') || ' ')
   }
-  const sheet = (k, { name, title, unread }) => {
+  const part = (k, box, g, named = true) => [named && h('h3', g.group), ...some(g.group, g.fields, f => f.kind === 'list' ? rows(k, box, f, box.s.each ? { open: whole(k, box) } : {}) : say(k, box, f, box.s.values[f.key], v => { box.s.values[f.key] = v; k.s.sent = false }, box.s.odd.includes(f.key), box.s.values), f => box.s.odd.includes(f.key) || f.must && blank(box.s.values[f.key])),
+    LOOK[g.look] && [h('small', '预览'), LOOK[g.look](box, g.fields)]]
+  const live = k => k.s.sent && host.go && host.has?.('deploy') && k.button('去上线', () => host.go('deploy'))
+  const sheet = (k, { name, title, unread }, only = '') => {
     const box = forms.open(name)
     if (unread) return h('p', { class: 'bad' }, unread)
-    if (k.s.parts) return check(k, title, box, '，下次上线后生效')
+    if (k.s.parts) return check(k, title, box, '，上线后看得到')
     return [
-      h('p', '在这里改，发布以后，网站下次上线才看得到。'),
-      ...box.s.groups.map(g => h('section', { key: g.group, class: 'sheet', 'aria-label': g.group }, [h('h3', g.group),
-        ...g.fields.map(f => f.kind === 'list' ? rows(k, box, f) : say(k, box, f, box.s.values[f.key], v => { box.s.values[f.key] = v; k.s.sent = false }, box.s.odd.includes(f.key), box.s.values)),
-        LOOK[g.look] && [h('small', '预览'), LOOK[g.look](box, g.fields)]])),
-      !k.s.form && h('div', { class: 'acts' }, [...ready(k, title, box), k.s.sent && !box.dirty().length && host.go && host.has?.('deploy') && k.button('去上线', () => host.go('deploy'))])
+      ...box.s.groups.filter(g => !only || g.group === only).map(g => h('section', { key: g.group, class: 'sheet', 'aria-label': g.group }, part(k, box, g, g.group !== (only || title)))),
+      !k.s.form && h('div', { class: 'acts bar' }, [...ready(k, title, box), !box.dirty().length && live(k)])
     ]
+  }
+
+  /* 资料的目录 */
+  const move = go => { map.s.at = go; history.pushState({ writing: go }, ''); deep++ }
+  const visit = (k, go) => k.run(async () => {
+    if (go.startsWith('page:')) { history.pushState({ writing: map.s.at }, ''); deep++; return store.open(go) }
+    move(go); await store.load('desk'); scrollTo(0, 0)
+  })
+  let deep = 0
+  // 手机上按返回，先回上一层，不离开这一页
+  const back = k => async e => {
+    const to = e.state?.writing
+    if (!deep || !has('desk') || to === undefined && location.hash.slice(1) !== here) return
+    deep--
+    if (editor.s.post) { await editor.keep().catch(() => {}); editor.s.post = null }
+    map.s.at = to ?? from
+    k.run(() => store.load('desk'))
+  }
+  let here = '', from = '', stop
+  const changed = go => {
+    const { form, group } = map.parts(go)
+    return Object.entries(forms.made).some(([name, box]) => {
+      const keys = box.dirty(), mine = box.s.groups.find(g => g.group === group)?.fields.map(f => f.key)
+      return keys.length > 0 && (name === form ? !mine || keys.some(x => mine.includes(x)) : map.s.inside[name]?.split('#')[0] === form)
+    }) || data.dirty().includes(form) && !forms.made[form]
+  }
+  const tile = (k, x) => h('button', { key: x.go, type: 'button', class: 'go', disabled: k.s.busy, onClick: () => visit(k, x.go) }, [h('b', x.name), h('small', { class: changed(x.go) || x.unread ? 'bad' : '' }, changed(x.go) ? '改了没发布' : x.note)])
+  const index = k => {
+    const { s } = map
+    return [
+      h('input', { id: 'find-desk', type: 'search', maxlength: 100, placeholder: '搜能改的，名字和写过的字都行', 'aria-label': '搜资料', value: s.words, onInput: e => { s.words = e.target.value; map.seek(x => { k.s.wrong = x.message }) } }),
+      s.unread && h('p', { class: 'bad' }, s.unread),
+      s.found ? s.found.length ? h('div', { class: 'found' }, s.found.map(x => h('button', { key: x.go, type: 'button', class: 'go', disabled: k.s.busy, onClick: () => visit(k, x.go) }, [h('b', x.name), ...x.lines.map(t => h('small', t))]))) : k.none('没找到')
+        : (s.groups ?? []).map((g, i) => { const tiles = h('div', { class: { grid: true, top: !i } }, g.items.map(x => tile(k, x))); return g.fold ? h('details', { key: g.name, class: 'fold' }, [h('summary', g.name), tiles]) : h('section', { key: g.name, 'aria-label': g.name }, [h('h3', g.name), tiles]) })
+    ]
+  }
+
+  /* 一整个东西，像一个项目：它那一条、正文、专门的一份表单、别处写着它的几条，都在这里改，一次发布 */
+  const whole = (k, box) => row => row[box.s.each.key] && !k.s.form && (() => visit(k, `${box.name}#${row[box.s.each.key]}`))
+  const folds = {} // 哪几块展开着，看完改动、换一个项目回来还是那样
+  const one = (k, box, title, mine) => {
+    const { each, values, odd } = box.s, item = box.s.groups[0].fields[0], at = values[item.key]?.findIndex(x => x[each.key] === mine) ?? -1, row = values[item.key]?.[at]
+    if (!row) return k.none(`${title}里没有 ${mine} 了`)
+    const has = name => forms.s.items.some(x => x.name === name && !x.unread), fresh = row.at === undefined
+    const own = each.form?.replace('{id}', mine), extra = own && has(own) && own !== box.name ? forms.open(own) : null
+    const lists = Object.entries(each.lists).filter(([name]) => has(name)).flatMap(([name, key]) => { const other = forms.open(name); return other.s.groups.flatMap(g => g.fields).filter(f => f.kind === 'list' && f.fields.some(x => x.key === key)).map(f => ({ other, f, only: { key, value: mine } })) })
+    const page = each.page ? `page:${each.page.replace('{id}', mine)}` : '', text = page && store.body(page)
+    const all = together([box, ...extra ? [extra] : [], ...new Set(lists.map(x => x.other)), ...text ? [text] : []]), name = called(item, row, each.key)
+    if (k.s.parts) return check(k, name, all, '，上线后看得到')
+    const fold = (key, name, note, inside, open = false) => h('details', { key: `${mine} ${key}`, class: 'sheet', onVnodeMounted: ({ el }) => { el.open = folds[key] ?? open }, onToggle: e => { if (e.target.isConnected) folds[key] = e.target.open } }, [h('summary', [h('b', name), note && h('small', note)]), inside])
+    const wrong = f => odd.includes(`${item.key}.${row.at}.${f.key}`)
+    const count = ({ other, f, only }) => (other.s.values[f.key] ?? []).filter(x => x[only.key] === mine).length
+    const drop = () => {
+      const undo = [box.change(item.key, l => l.splice(at, 1)), ...lists.filter(count).map(({ other, f, only }) => other.change(f.key, l => l.splice(0, l.length, ...l.filter(x => x[only.key] !== mine))))]
+      move(box.name); k.say(`删了${name}，还没发布${text?.s.there ? '。正文那个文件还留着' : ''}`, () => undo.forEach(f => f()))
+    }
+    return [
+      h('div', { class: 'who' }, [...item.fields.filter(f => f.kind === 'pixels' && row[f.key]).map(f => small(row[f.key], row[f.color])), h('div', [h('h3', name), h('small', mine)])]),
+      fold('row', '名片', '', some(`${mine} row`, item.fields.filter(f => f.key !== each.key), f => say(k, box, f, row[f.key], v => { row[f.key] = v; k.s.sent = false }, wrong(f) && row[f.key] === undefined, row), f => wrong(f) || f.must && blank(row[f.key])), true),
+      extra && fold('extra', '这一页的字', '', extra.s.groups.map(g => part(k, extra, g, extra.s.groups.length > 1))),
+      ...lists.map(x => fold(`${x.other.name} ${x.f.key}`, x.f.name, count(x) ? `${count(x)} 条` : '还没有', rows(k, x.other, x.f, { only: x.only }))),
+      text && (text.s.there || !extra) && fold('text', '正文', text.s.saved ? text.s.live ? '有改动' : '草稿' : text.s.there ? '' : '还没写', [
+        fresh && !text.s.there ? k.none(`先把${name}发布了，再写正文`) : h('div', { class: 'acts' }, text.s.there ? k.button(text.s.saved ? '接着写' : '打开', () => visit(k, page)) : k.act('写正文', async () => { await editor.createPage({ type: '', title: name, name: page.slice(5) }) })),
+        text.s.saved && h('label', [h('input', { type: 'checkbox', checked: text.s.on, onChange: e => { text.s.on = e.target.checked } }), '和上面的一起发布'])]),
+      !k.s.form && h('div', { class: 'acts bar' }, [...ready(k, name, all), !all.dirty().length && live(k)]),
+      !k.s.form && k.sure('drop', `删掉${name}`, `按钮和问答这些也一起去掉，发布以后才算`, '删掉', async () => drop())
+    ]
+  }
+  const shelf = k => {
+    const { at } = map.s, { form, group, mine } = map.parts()
+    if (!at) return index(k)
+    const it = forms.s.items.find(x => x.name === form), title = map.name(at) ?? group ?? it?.title, root = mine ? map.name(form) ?? it?.title : ''
+    const row = mine && forms.made[form]?.s.values.rows?.find(x => x[forms.made[form].s.each?.key] === mine)
+    const link = (name, go) => k.button(name, () => visit(k, go), { class: 'link' })
+    const here = mine ? row && it ? called(forms.made[form].s.groups[0].fields[0], row, forms.made[form].s.each.key) : mine : title || it?.title || FILES[form]
+    const inside = at.startsWith('type:') ? papers(k, at.slice(5)) : !it ? facts(k, form) : it.unread ? h('p', { class: 'bad' }, it.unread) : mine ? one(k, forms.open(form), root, mine) : sheet(k, { ...it, title: here }, group)
+    return [h('p', { class: 'crumb' }, [link('资料', ''), ' › ', mine && [link(root, form), ' › '], h('span', { 'aria-current': 'page' }, here)]), h('div', { key: at }, inside)]
   }
 
   /* 图片 */
@@ -304,16 +391,19 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
       rows.length < all.length && h('p', k.button('更多', () => { k.s.shown += 30 }))
     ]
   }
-  const VIEW = { posts: list, pages: papers, data: facts, images: gallery }
-  return page('writing', !tabs ? '写作' : tabs.includes('posts') ? '文章' : tabs.includes('data') || tabs.includes('forms') ? '资料' : '写作', {
+  const VIEW = { desk: shelf, posts: list, pages: papers, data: facts, images: gallery }
+  return page('writing', !tabs ? '写作' : tabs.includes('posts') ? '文章' : ['desk', 'data', 'forms'].some(t => tabs.includes(t)) ? '资料' : '写作', {
     state: { ...BLANK, clash: false, review: null, history: null, at: '', cats: '', tags: '', look: false, only: false, shown: 30 }, load,
     enter: k => {
       store.opened.push(mine)
-      if (has('posts')) store.hear({ failed: e => { k.s.wrong = e.message }, clash: () => { k.s.clash = true } })
-      watch(now, () => { Object.assign(k.s, BLANK) })
+      if (has('posts') || has('desk')) store.hear({ failed: e => { k.s.wrong = e.message }, clash: () => { k.s.clash = true } })
+      here = location.hash.slice(1); from = map.s.at; deep = 0
+      const turn = back(k)
+      addEventListener('popstate', turn); stop = () => removeEventListener('popstate', turn)
+      watch([now, () => map.s.at], () => { Object.assign(k.s, BLANK) })
       watch(() => editor.s.turn, async () => { show(k); await nextTick(); if (editor.s.post && !editor.s.post.live && !editor.s.post.meta.title) document.getElementById('f-title')?.focus() }, { immediate: true })
     },
-    leave: () => { store.opened.splice(store.opened.indexOf(mine), 1); clearTimeout(timer); if (has('posts')) { editor.keep().catch(() => {}); posts.forget() } },
+    leave: () => { store.opened.splice(store.opened.indexOf(mine), 1); clearTimeout(timer); stop?.(); if (has('posts') || has('desk')) { editor.keep().catch(() => {}); posts.forget() } },
     view: k => {
       if (writing()) return desk(k)
       const tab = now(), items = bar()

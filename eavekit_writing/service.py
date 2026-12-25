@@ -292,15 +292,15 @@ class Desk:
         return pid
 
     def new_page(self, db: Session, kind: str, title: str, name: str) -> str:
-        """新建一页特殊类型的。文件名定了就不能改，网址要用它。"""
-        if kind not in self.types(db):
+        """新建一页。kind 是哪种特殊类型，空着是普通的单页。文件名定了就不能改，网址要用它。"""
+        if kind and kind not in self.types(db):
             raise Refused("网站没有这种页面")
         if not kinds.FILE_NAME.fullmatch(name):
             raise Refused("文件名用小写字母、数字和横线，横线不放在头尾")
         pid = PAGE + name
         if self._hold(db, pid) or self.store.read(db, f"{self.set('pages')}/{name}.md") is not None:
             raise Refused(f"已经有 {name} 这一页了，换个文件名")
-        self._keep(db, None, pid, "", {"meta": {"title": title, "description": "", "type": kind, "hidden": False, "fields": {}}, "body": ""})
+        self._keep(db, None, pid, "", {"meta": {"title": title, "description": "", **({"type": kind, "hidden": False, "fields": {}} if kind else {})}, "body": ""})
         return pid
 
     def _keep(self, db: Session, row: Draft | None, pid: str, base: str, what: dict) -> Draft:
@@ -417,12 +417,12 @@ class Desk:
             if kind:
                 changes |= kinds.changed(kind, old, meta.get("fields", {}), self._pictures)
             front = edit_map(split(text)[0], changes)
-        elif pid.startswith(PAGE) and (row.base or not kind):
+        elif pid.startswith(PAGE) and (row.base or "type" in meta and not kind):
             raise Refused("网站里已经没有这一页了")
         elif pid.startswith(PAGE):
             path = f"{self.set('pages')}/{pid.removeprefix(PAGE)}.md"
-            front = edit_map("", {"title": meta["title"], "type": kind.type, "description": meta.get("description") or None,
-                                  **kinds.changed(kind, {}, meta.get("fields", {}), self._pictures), "draft": meta.get("hidden") or None})
+            front = edit_map("", {"title": meta["title"], "type": kind and kind.type, "description": meta.get("description") or None,
+                                  **(kinds.changed(kind, {}, meta.get("fields", {}), self._pictures) if kind else {}), "draft": meta.get("hidden") or None})
         else:
             path = f"{self.set('posts')}/{file_name(meta['title'])}"
             if self.store.read(db, path) is not None:

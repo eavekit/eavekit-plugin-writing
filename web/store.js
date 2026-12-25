@@ -4,8 +4,9 @@ import { createEditor } from './editor.js'
 import { createForms } from './forms.js'
 import { createImages } from './images.js'
 import { createPosts } from './posts.js'
+import { createBody, createDesk } from './shelf.js'
 
-const TOP = ['posts', 'pages', 'images', 'data']
+const TOP = ['posts', 'pages', 'images', 'data', 'desk']
 const two = n => String(n).padStart(2, '0'), clock = () => { const d = new Date(); return `${two(d.getHours())}:${two(d.getMinutes())}` }
 
 /** failed(错误) 草稿没存上，clash() 别的窗口先存过，不给就由页面自己说。reactive 是 Vue 的 */
@@ -13,7 +14,7 @@ export const createStore = (host, { failed, clash, reactive = x => x } = {}) => 
   const tell = { failed, clash }, use = { reactive }, open = [] // open 是现在开着的写作页
   const s = reactive({ tabs: [] }) // 看过哪几栏，最近的在前。每一页显示自己有的里面最近的
   const pages = []
-  const posts = createPosts(host, use), data = createData(host, use), images = createImages(host, use), forms = createForms(host, use)
+  const posts = createPosts(host, use), data = createData(host, use), images = createImages(host, use), forms = createForms(host, use), desk = createDesk(host, use)
   const editor = createEditor(host, { ...use, clock, failed: e => tell.failed?.(e), clash: () => tell.clash?.() })
 
   const sent = async () => { try { await host.emit?.('site.published') } catch { /* 听的那边出错，不算没发布 */ } }
@@ -26,32 +27,61 @@ export const createStore = (host, { failed, clash, reactive = x => x } = {}) => 
   const box = forms.open, made = {}
   forms.open = name => { if (!made[name]) loud(made[name] = box(name), 'publish'); return made[name] }
 
-  const LOAD = { posts: () => posts.load(), pages: () => posts.loadPages(), data: () => data.load(), images: () => images.load() }
+  /** 某一页的正文，和一起要发的放在一处 */
+  const bodies = {}, body = id => { if (!bodies[id]) loud(bodies[id] = createBody(host, id, use), 'publish'); return bodies[id] }
+  /** 资料的目录，或者打开着的那一样 */
+  const loadDesk = async () => {
+    await desk.load()
+    const { form, mine } = desk.parts()
+    if (desk.s.at.startsWith('type:')) return posts.loadPages()
+    if (!form) return
+    await forms.load()
+    const has = name => forms.s.items.some(x => x.name === name && !x.unread)
+    if (!has(form)) { if (form in FILES) { data.s.tab = form; await data.load() } return }
+    const box = forms.open(form), each = (await box.load(), box.s.each)
+    if (!each) return
+    const put = text => text?.replace('{id}', mine) ?? ''
+    await Promise.all([...Object.keys(each.lists), mine && put(each.form)].filter(has).map(name => forms.open(name).load()))
+    const page = `page:${put(each.page)}`
+    if (mine && each.page) await body(page).load(page in desk.s.inside)
+  }
+
+  const LOAD = { desk: loadDesk, posts: () => posts.load(), pages: () => posts.loadPages(), data: () => data.load(), images: () => images.load() }
   const load = tab => (LOAD[tab] ?? forms.open(tab.slice(5)).load)()
   /** 要去的那一页没开着，又知道它的地址，就过去 */
   const go = tab => { if (!open.some(p => p.has(tab))) { const to = pages.find(p => p.path && p.has(tab)); if (to) host.go?.(to.path) } }
+  const tidy = () => pages.some(p => p.has('desk')) // 有目录的，资料、表单和单页都在那里改
+  /** 编辑器开在哪一栏 */
+  const home = id => id.startsWith('page:') && tidy() ? 'desk' : 'posts'
   const put = tab => { s.tabs = [tab, ...s.tabs.filter(t => t !== tab)]; go(tab) }
 
   // 切走这个窗口时先存一份
   globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.hidden) editor.keep().catch(() => {}) })
 
   return {
-    s, posts, data, images, forms, editor, load, pages, opened: open,
+    s, posts, data, images, forms, editor, desk, body, load, home, pages, opened: open,
     /** 没人管的提醒交给页面 */
     hear(page) { tell.failed = failed ?? page.failed; tell.clash = clash ?? page.clash },
-    async open(id) { await editor.open(id); go('posts') },
+    async open(id) { await editor.open(id); const tab = home(id); if (tab === 'desk') put(tab); else go(tab) },
     async write() { await editor.create(); go('posts') },
     /** 看哪一栏：posts、pages、images，或者一份资料、一份表单的名字，links、form:sponsor 这样 */
     async show(which) {
       let tab = which
-      if (!TOP.includes(which)) {
+      if (tidy() && !['posts', 'images'].includes(which)) {
+        const name = TOP.includes(which) ? '' : which.replace(/^form:/, ''), { form } = desk.parts(name)
+        await desk.load()
+        if (form) await forms.load()
+        if (form && !(form in desk.s.inside) && !desk.name(form) && !forms.s.items.some(x => x.name === form)) throw new Error('网站里没有这份内容')
+        desk.s.at = desk.s.inside[name] ?? name
+        tab = 'desk'
+      } else if (!TOP.includes(which)) {
         const name = which.replace(/^form:/, '')
         await forms.load()
         if (forms.s.items.some(x => x.name === name)) tab = `form:${name}`
         else if (name in FILES) { data.s.tab = name; tab = 'data' } else throw new Error('网站里没有这份内容')
       }
       if (!forms.s.items.find(x => `form:${x.name}` === tab)?.unread) await load(tab)
-      if (editor.s.post && pages.some(p => p.has('posts') && p.has(tab))) { await editor.keep(); editor.s.post = null }
+      if (editor.s.post && pages.some(p => p.has(home(editor.s.post.id)) && p.has(tab))) { await editor.keep(); editor.s.post = null }
       put(tab)
     },
     unsaved: () => Boolean(editor.s.post?.dirty || editor.s.post?.busy || data.dirty().length || Object.values(made).some(f => f.dirty().length))

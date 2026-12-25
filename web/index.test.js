@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createData, createEditor, createImages, createForms, createPosts, createSays, createStore, createWords, wrap, writingPlugin } from './index.js'
+import { createData, createEditor, createImages, createForms, createPosts, createSays, createStore, createWords, together, wrap, writingPlugin } from './index.js'
 import { fill } from './fields.js'
 
 const meta = { title: '甲' }
@@ -235,4 +235,52 @@ test('项目：图标没重画就不动它的写法', () => {
   assert.equal(fill('projects', was, { ...was, icon: '#.\n.#\n' }).icon, was.icon)
   assert.equal(fill('projects', was, { ...was, icon: '##\n.#\n' }).icon, '##\n.#\n')
   assert.equal(fill('projects', was, { ...was, icon: '' }).icon, undefined)
+})
+
+test('资料的目录：从哪点过来都到那一处，单页也在那边写', async () => {
+  const { host, went } = site(), was = host.api.get, asked = []
+  host.api.get = async (path, params) => { asked.push(path); return path === '/admin/desk' ? { groups: [{ name: '常改', items: [{ go: 'sponsor', name: '赞助' }] }], inside: { dawn: 'links#dawn' }, types: [], unread: '', ...params && { found: [{ go: params.q }] } } : was(path) }
+  const store = createStore(host)
+  store.pages.push({ path: '/posts', has: t => ['posts', 'images'].includes(t) }, { path: '/data', has: t => t === 'desk' })
+  for (const [which, at] of [['sponsor', 'sponsor'], ['form:sponsor', 'sponsor'], ['dawn', 'links#dawn'], ['links/某组', 'links/某组'], ['desk', '']]) { await store.show(which); assert.equal(store.desk.s.at, at) }
+  assert.deepEqual([store.s.tabs, new Set(went)], [['desk'], new Set(['/data'])])
+  assert.ok(asked.includes('/admin/forms/links'))
+  await assert.rejects(store.show('nope'))
+  assert.deepEqual([store.home('page:about'), store.home('a')], ['desk', 'posts'])
+  await store.open('a')
+  assert.equal(went.at(-1), '/posts')
+  assert.deepEqual(store.desk.parts('links#dawn'), { form: 'links', group: '', mine: 'dawn' })
+  store.desk.s.words = '课'
+  await store.desk.search()
+  assert.deepEqual(store.desk.s.found, [{ go: '课' }])
+})
+
+test('几份一起发：只碰改过的，正文能先不带', async () => {
+  const sent = [], box = (name, dirty) => ({ dirty: () => dirty ? [name] : [], changes: async () => [{ path: name }], publish: async () => { sent.push(name); return name === 'b' } })
+  const all = together([box('a', true), box('b', true), box('c', false)])
+  assert.deepEqual([all.dirty(), (await all.changes()).map(x => x.path), await all.publish(), sent], [['a', 'b'], ['a', 'b'], true, ['a', 'b']])
+  const api = { get: async path => path.endsWith('changes') ? { rev: 4, lines: [], stale } : { live: {}, draft: {}, rev: 3 }, post: async (path, body) => { sent.push([path, body]); return { queued: true } } }
+  let stale = false
+  const body = createStore({ api }).body('page:project-a')
+  await body.load(false)
+  assert.deepEqual([body.s.there, body.dirty()], [false, []])
+  await body.load()
+  assert.deepEqual(body.dirty(), ['page:project-a'])
+  body.s.on = false
+  assert.deepEqual(body.dirty(), [])
+  await body.changes()
+  assert.equal(await body.publish(), true)
+  assert.deepEqual(sent.at(-1), ['/admin/posts/page%3Aproject-a/publish', { rev: 4 }])
+  stale = true
+  await assert.rejects(body.changes(), /别处/)
+})
+
+test('表单：填了又清空、键的先后换了，不算改过', async () => {
+  const api = { get: async () => ({ groups: [], values: { rows: [{ at: 0, name: '甲', on: false }] }, odd: [], base: 'v' }) }
+  const box = createForms({ api }).open('a')
+  await box.load()
+  box.s.values.rows = [{ on: false, note: '', name: '甲', at: 0 }]
+  assert.deepEqual(box.dirty(), [])
+  box.s.values.rows[0].name = ''
+  assert.deepEqual(box.dirty(), ['rows'])
 })

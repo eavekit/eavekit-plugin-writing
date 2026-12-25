@@ -5,10 +5,11 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy.orm import Session
 
-from .files import Missing
+from .files import Missing, Refused
 from .forms import Forms
 from .pictures import Pictures
 from .service import Desk
+from .shelf import Shelves
 
 
 class Strict(BaseModel):
@@ -147,6 +148,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     Db = Annotated[Session, host.db()]
     Me = Annotated[Any, host.user("writing:edit")]
     forms = Forms(desk)
+    shelves = Shelves(desk, forms, data)
     pictures = Pictures(desk, data, lambda db: {x["name"]: x["title"] for x in forms.names(db)})
 
     @api.get("/admin/posts")
@@ -224,7 +226,9 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
 
     @api.post("/admin/pages", status_code=201)
     def new_page(body: PageIn, me: Me, db: Db):
-        """新建一页特殊类型的，先是草稿"""
+        """新建一页特殊类型的，先是草稿。type 空着只能建某一条的正文，像 project-甲"""
+        if not body.type and not forms.fits(db, body.name):
+            raise Refused("先选是哪一种页面")
         pid = desk.new_page(db, body.type, body.title, body.name)
         host.audit(db, me, "page.new", pid)
         db.commit()
@@ -278,6 +282,11 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
             db.commit()
             done["queued"] = desk.store.queued
         return done
+
+    @api.get("/admin/desk")
+    def desk_of(me: Me, db: Db, q: str = Query("", max_length=100)):
+        """资料的目录：能改的都在哪，怎么分组。带 q 就多一份 found，是找到的那几处"""
+        return shelves.all(db, q.strip())
 
     @api.get("/admin/forms")
     def all_forms(me: Me, db: Db):
