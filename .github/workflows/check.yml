@@ -1,0 +1,11 @@
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+jobs:
+  check:
+    permissions:
+      contents: write # 打 v 开头的标签时发版用
+    uses: eavekit/eavekit/.github/workflows/plugin.yml@main

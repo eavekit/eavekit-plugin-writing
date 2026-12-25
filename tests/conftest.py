@@ -1,0 +1,84 @@
+"""一个假的站点。默认用 SQLite，EAVEKIT_TEST_DB 指到 PostgreSQL 的空库就换成它，会清空那个库的 public。"""
+
+import os
+
+import pytest
+from eavekit import Host, Kit
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
+
+from eavekit_example import Example
+
+PG = os.environ.get("EAVEKIT_TEST_DB")
+
+
+class Me:
+    id = 1
+
+
+class Site(Host):
+    """请求头 x-can 写着有哪些权限，不带就是没登录。"""
+
+    def __init__(self, folder):
+        # 只有一个连接：一个请求占了两个就会卡住，测试里马上能发现
+        self.eng = create_engine(PG or f"sqlite:///{folder}/t.db", poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3)
+        self.stored = {}
+        if PG:
+            with self.eng.begin() as c:
+                c.execute(text("DROP SCHEMA public CASCADE"))
+                c.execute(text("CREATE SCHEMA public"))
+
+    def engine(self):
+        return self.eng
+
+    def session(self):
+        return Session(self.eng)
+
+    def db(self):
+        def get():
+            with self.session() as db:
+                yield db
+
+        return Depends(get)
+
+    def user(self, *perms):
+        def who(x_can: str | None = Header(None)):
+            if x_can is None:
+                raise HTTPException(401)
+            if set(perms) - set(x_can.split()):
+                raise HTTPException(403)
+            return Me()
+
+        return Depends(who)
+
+    def can(self, user, perm):
+        return True
+
+    def setting(self, key, default=None):
+        return self.stored.get(key, default)
+
+
+@pytest.fixture
+def site(tmp_path):
+    it = Site(tmp_path)
+    yield it
+    it.eng.dispose()
+
+
+@pytest.fixture
+def kit(site):
+    it = Kit(site, [Example()])
+    it.prepare()
+    it.start()
+    yield it
+    it.stop()
+
+
+@pytest.fixture
+def client(kit):
+    app = FastAPI()
+    app.include_router(kit.router())
+    return TestClient(app, headers={"x-can": "example:edit"})
