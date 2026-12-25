@@ -85,7 +85,10 @@ def edit_map(text: str, changes: dict) -> str:
 
 def edit_list(text: str, items: list[dict]) -> str:
     """换成新的列表。没变的条目连同它后面的注释一起原样搬过去，顺序可以变。"""
+    if (load(text) or []) == items:
+        return text
     blocks = _blocks(text if text.endswith("\n") or not text else text + "\n", r"- ")
+    blocks[0] = re.sub(r"^\[\s*\][ \t]*(#.*)?\n", "", blocks[0], flags=re.M)  # 空列表写成 []，加第一条时去掉
     old = [(load(b)[0], b) for b in blocks[1:]]
     flow = bool(old) and all(b.startswith("- {") for _, b in old)
     gap = "\n" if old and not flow and _spaced(old[0][1]) else ""
@@ -104,7 +107,7 @@ def edit_list(text: str, items: list[dict]) -> str:
     if gap:  # 条目之间都空一行，最后一条后面不留
         out = [b if _spaced(b) or at == len(out) - 1 else b + "\n" for at, b in enumerate(out)]
         out[-1:] = [out[-1].rstrip("\n") + "\n"] if out else []
-    return _checked(blocks[0] + "".join(out), items)
+    return _checked(blocks[0] + ("".join(out) or "[]\n"), items)
 
 
 def _checked(text: str, want):

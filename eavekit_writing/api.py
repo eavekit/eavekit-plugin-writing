@@ -1,7 +1,8 @@
+import re
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy.orm import Session
 
 from .files import Missing
@@ -56,14 +57,34 @@ class Link(Strict):
     color: Color | None = None
 
 
-class Milestone(Strict):
-    date: Day
-    kind: Name
-    title: Name
+def _year(value):
+    # 网站的 YAML 里只写年份的日期是数字，页面表单交来的是文字，都存成数字
+    return int(value) if isinstance(value, str) and re.fullmatch(r"\d{4}", value) else value
+
+
+Year = Annotated[int, Field(strict=True, ge=1000, le=9999)]
+Line = Literal["时间线"]  # 只在时间线上有，别的页不放
+
+
+class Award(Strict):
+    """比赛的奖。组和组里的先后就是文件里的顺序。"""
+    date: Annotated[Year | Day, BeforeValidator(_year)] | None = None  # 知道多少写多少
+    group: Name
+    prize: Name
+    name: Name
     url: Url | None = None
-    color: list[Color] | None = Field(None, min_length=2, max_length=2)
     flag: Name | None = None
-    mark: Literal["begin", "rest", "school", "build"] | None = None
+    only: Line | None = None
+
+
+class Moment(Strict):
+    """时间线上除文章、项目和奖项外的节点。"""
+    date: Day
+    kind: Name | None = None
+    title: Name
+    url: Url
+    flag: Name | None = None
+    mark: Literal["begin", "rest", "school"] | None = None
 
 
 class Project(Strict):
@@ -77,10 +98,12 @@ class Project(Strict):
     night: Color
     repo: Url | None = None
     page: bool | None = None
+    flag: Name | None = None
+    only: Line | None = None
     icon: Annotated[str, StringConstraints(max_length=2000)] | None = None
 
 
-DATA = {"links": ("友链", Link), "milestones": ("时间线", Milestone), "projects": ("项目", Project)}
+DATA = {"links": ("友链", Link), "projects": ("项目", Project), "awards": ("奖项", Award), "moments": ("节点", Moment)}
 
 
 class PublishIn(Strict):
@@ -204,7 +227,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
 
     @api.get("/admin/data/{name}")
     def read_data(name: str, me: Me, db: Db):
-        """读一份资料，自带友链、时间线、项目三种"""
+        """读一份资料，自带友链、项目、奖项、节点四种"""
         if name not in data:
             raise Missing
         return desk.data(db, name)

@@ -319,9 +319,7 @@ class Desk:
             changes = {k: meta[k] or None for k in EDITABLE if k in meta and meta[k] != before[k]}
             if meta.get("hidden", before["hidden"]) != before["hidden"]:
                 changes["draft"] = meta["hidden"] or None
-            if not pid.startswith(PAGE):
-                changes["updated"] = self.now(at)
-            elif "updated" in old:  # 单页写着哪天改的才更新它，只写日期
+            if not pid.startswith(PAGE) or "updated" in old:  # 单页写着哪天改的才更新它。只写到日
                 changes["updated"] = self.now(at)[:10]
             front = edit_map(split(text)[0], changes)
         elif pid.startswith(PAGE):

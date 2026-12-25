@@ -1,4 +1,5 @@
 import threading
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from samples import LINKS, LOCKED, OPEN, PNG, STONES, edit, publish
@@ -24,7 +25,7 @@ def desk(client, site, kit, tmp_path):
     root = tmp_path / "site"
     (root / "content/posts").mkdir(parents=True)
     (root / "data").mkdir()
-    for name, text in {"content/posts/建站公告.md": OPEN, "content/posts/锁.md": LOCKED, "data/links.yml": LINKS, "data/milestones.yml": STONES}.items():
+    for name, text in {"content/posts/建站公告.md": OPEN, "content/posts/锁.md": LOCKED, "data/links.yml": LINKS, "data/moments.yml": STONES}.items():
         (root / name).write_bytes(text.encode())
     site.stored["writing_folder"] = str(root)
     return Desk(client, site, root, kit)
@@ -61,6 +62,7 @@ def test_only_changed_lines_move(desk):
     text = file.read_text("utf-8")
     head, stamp = text.split("updated: ")
     assert head == OPEN.replace("title: 建站公告", "title: '新标题: 带冒号'").split("---\n\n#")[0]
+    assert stamp.split("\n")[0] == datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
     assert stamp.split("---\n", 1)[1] == "\n# 你好\n\n正文\n"
     assert desk.admin.get("/admin/posts/8956865").json()["draft"] is None
 
@@ -138,7 +140,45 @@ def test_flow_list_keeps_style():
     items[0]["title"] = "开始了"
     assert edit_list(STONES, items) == STONES.replace("title: 开始,", "title: 开始了,").replace("{ date: 2022-03", "{date: 2022-03").replace("begin }", "begin}")
     assert edit_list(STONES, items[1:]) == "# 说明\n" + STONES.splitlines(True)[2]
-    assert load(edit_list(STONES, [])) is None
+    assert edit_list(STONES, []) == "# 说明\n[]\n"
+
+
+def test_empty_list():
+    """空列表是 []，网站读到空文件会出错。加第一条时把 [] 换掉，注释留着。"""
+    text = "# 说明\n# - { name: 名字 }\n[]\n"
+    assert edit_list(text, []) == text
+    assert edit_list(text, [{"name": "甲"}]) == "# 说明\n# - { name: 名字 }\n- name: 甲\n"
+    assert edit_list("", [{"name": "甲"}]) == "- name: 甲\n"
+
+
+def test_awards(desk):
+    file = desk.root / "data/awards.yml"
+    text = """# 说明
+- { date: 2026-05, group: 江苏, prize: 铜奖, name: 甲赛 }
+- { date: 2025, group: 江苏, prize: 一等奖, name: 乙赛 }
+
+- { group: 校内, prize: 银奖, name: 丙赛, url: /posts/a/, only: 时间线 }
+"""
+    file.write_text(text, "utf-8")
+
+    def save(items):
+        return desk.admin.post("/admin/data/awards", json={"base": desk.admin.get("/admin/data/awards").json()["base"], "items": items})
+
+    items = desk.admin.get("/admin/data/awards").json()["items"]
+    assert save(items).status_code == 200 and file.read_text("utf-8") == text
+    new = {"date": "2024", "group": "江苏", "prize": "特等奖", "name": "丁赛"}
+    assert save([new, *items]).status_code == 200
+    assert file.read_text("utf-8") == text.replace("# 说明\n", "# 说明\n- {date: 2024, group: 江苏, prize: 特等奖, name: 丁赛}\n")
+    for bad in ({"date": "去年"}, {"date": True}, {"date": 20}, {"only": "首页"}, {"group": ""}, {"score": 1}):
+        assert save([{**items[0], **bad}]).status_code == 422
+
+
+def test_projects_only_on_the_timeline(desk):
+    text = "- id: a\n  name: 甲\n  tagline: 早年练手\n  since: 2022-07-11\n  day: '#ff9d3f'\n  night: '#ffb26b'\n  flag: 第一个项目\n  only: 时间线\n"
+    (desk.root / "data/projects.yml").write_text(text, "utf-8")
+    got = desk.admin.get("/admin/data/projects").json()
+    assert desk.admin.post("/admin/data/projects", json=got).status_code == 200
+    assert (desk.root / "data/projects.yml").read_text("utf-8") == text
 
 
 def test_pixel_icon_is_not_a_comment():

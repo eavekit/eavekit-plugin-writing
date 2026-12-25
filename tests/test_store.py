@@ -103,4 +103,4 @@ def test_timed_needs_a_newer_publisher(desk):
     desk.shelf.write = lambda *a, at=None: (old(*a), desk.shelf.sent.append(at))
     assert send().status_code == 200
     assert desk.shelf.sent[1] == 4_102_444_800_000
-    assert "updated: 2100-01-01 08:00:00" in next(iter(desk.shelf.sent[0][0].values())).decode()
+    assert "updated: 2100-01-01\n" in next(iter(desk.shelf.sent[0][0].values())).decode()

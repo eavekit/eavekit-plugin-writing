@@ -127,6 +127,13 @@ def test_images(pages):
     assert "没用.png" not in images(pages) and ("image.remove", "") in pages.host.log
 
 
+def test_a_missing_data_file_is_not_unread(pages):
+    """网站拆掉了某一份资料：读它是没有，别的照常，删图片也不受影响。"""
+    (pages.root / "data/moments.yml").unlink()
+    assert pages.admin.get("/admin/data/moments").status_code == 404 and pages.admin.get("/admin/data/links").status_code == 200
+    assert pages.admin.get("/admin/images").json()["unread"] == [] and pages.admin.get("/admin/posts", params={"q": "正文"}).json()["items"]
+
+
 def test_unread_ones_may_be_using_it(pages, monkeypatch):
     """读不到的那几份用没用图不知道，说出是哪一份，一张都不删。"""
     root = pages.root / "public/assets/image/posts/x"

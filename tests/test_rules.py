@@ -3,6 +3,7 @@
 import json
 import re
 import tomllib
+from importlib.metadata import entry_points
 from pathlib import Path
 
 from eavekit import Kit, check
@@ -37,6 +38,12 @@ def test_web_package_has_every_file():
 def test_can_be_made_without_arguments():
     """以后要能在后台安装，创建时不能要参数。站点非传不可的，删掉这条，并在说明里写清楚。"""
     assert Writing().name == "writing"
+
+
+def test_can_be_found():
+    """后台安装靠安装包里的入口点找到插件类。"""
+    here = [e for e in entry_points(group="eavekit.plugins") if e.name == Writing.name]
+    assert [e.load() for e in here] == [Writing]
 
 
 def test_upgrade_twice_and_stop_twice(kit, site):

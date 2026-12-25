@@ -81,6 +81,15 @@ test('资料：只发改过的那几种', async () => {
   assert.deepEqual(data.dirty(), [])
 })
 
+test('资料：网站里没有的那份不影响别的', async () => {
+  const api = { get: async path => { if (path.endsWith('projects')) throw Object.assign(new Error('没找到'), { status: 404 }); return { base: 'v', items: [] } } }
+  const data = createData({ api })
+  await data.load()
+  assert.deepEqual([Object.keys(data.s.files).sort(), data.s.tab, data.dirty()], [['awards', 'links', 'moments'], 'links', []])
+  api.get = async () => { throw Object.assign(new Error('没连上'), { status: 0 }) }
+  await assert.rejects(data.load(), /没连上/)
+})
+
 test('列表：草稿一栏，搜的结果过期了不算', async () => {
   const api = { get: async (_, params) => ({ items: params ? [{ id: params.q }] : [{ id: 'a', published: true, categories: ['x'] }, { id: 'b', published: false, categories: ['x'] }] }) }
   const posts = createPosts({ api })

@@ -16,7 +16,7 @@ date: 2022-03-01 08:00:00
 """
 LOCKED = "---\ntitle: 上锁的\ndate: 2023-01-01 08:00:00\nabbrlink: lockedid\npassword: pw-9999\n---\n不能外传的正文\n"
 LINKS = "# 友链。说明\n- name: 甲\n  url: https://a.com/\n  text: '一句: 话'\n\n# 乙的注释\n- name: 乙\n  url: https://b.com\n  text: 二\n"
-STONES = "# 说明\n- { date: 2022-03, kind: 比赛, title: 开始, url: /posts/a/, mark: begin }\n- { date: 2022-07-11, kind: 项目, title: 生命游戏, color: ['#ff9d3f', '#ffb26b'] }\n"
+STONES = "# 说明\n- { date: 2022-03, kind: 比赛, title: 开始, url: /posts/a/, mark: begin }\n- { date: 2022-07-11, title: '生命: 游戏', url: /posts/b/ }\n"
 PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 20
 
 
