@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createData, createEditor, createImages, createPosts, wrap, writingPlugin } from './index.js'
+import { createData, createEditor, createImages, createPosts, createWords, wrap, writingPlugin } from './index.js'
 
 const meta = { title: '甲' }
 const post = more => ({ id: 'a', live: { meta, body: '旧' }, draft: null, base: 'v1', now: 'v1', rev: 0, images: [], ...more })
@@ -108,4 +108,27 @@ test('加粗时留下选中的字', () => {
   const box = { value: '你好', selectionStart: 0, selectionEnd: 2, focus() {}, dispatchEvent() {}, setSelectionRange() {}, setRangeText(text) { this.value = text } }
   wrap(box, 'b')
   assert.equal(box.value, '**你好**')
+})
+
+test('网站文字：只送改了的，发完记住新的版本，没发的不被盖掉', async () => {
+  const sent = [], item = { key: 'link', default: '看看' }
+  let server = { groups: [{ group: '公告', fields: [item] }], values: { on: false, note: '旧', link: null, hints: null }, odd: ['link'], base: 'v1' }
+  const api = { get: async () => server, post: async (path, body) => { sent.push([path, body]); return path.endsWith('check=1') ? { path: 'words.yml', lines: [] } : { base: 'v2', queued: true } } }
+  const words = createWords({ api })
+  await words.load()
+  assert.deepEqual(words.dirty(), [])
+  Object.assign(words.s.values, { link: '', hints: ['', ' '] }) // 空着和没写一样
+  assert.deepEqual([words.dirty(), words.seen(item)], [[], '看看'])
+  Object.assign(words.s.values, { on: true, note: '', link: '去' })
+  server = { ...server, values: { on: false, note: '别人的' } }
+  await words.load()
+  assert.deepEqual([words.dirty(), words.seen(item)], [['on', 'note', 'link'], '去'])
+  await words.changes()
+  assert.equal(await words.publish(), true)
+  const body = { base: 'v1', values: { on: true, note: '', link: '去' } }
+  assert.deepEqual(sent, [['/admin/words?check=1', body], ['/admin/words', body]])
+  assert.deepEqual([words.dirty(), words.s.base, words.s.odd], [[], 'v2', []])
+  api.get = async () => { throw Object.assign(new Error('没找到'), { status: 404 }) }
+  await words.load()
+  assert.deepEqual(words.s.groups, [])
 })

@@ -1,4 +1,4 @@
-"""写作：文章草稿和发布，友链、项目、奖项、节点。声明和接线放这里。"""
+"""写作：文章草稿和发布，友链、项目、奖项、节点，网站文字。声明和接线放这里。"""
 
 from eavekit import Permission, Plugin, Setting
 
@@ -11,7 +11,7 @@ class Writing(Plugin):
     name = "writing"
     title = "写作"
     protocol = "0.1"
-    version = "0.2.5"
+    version = "0.2.6"
     project = "eavekit/eavekit-plugin-writing"
     depends = ("eavekit/eavekit-plugin-safety >=0.1,<0.2",)
     suggests = ("eavekit/eavekit-plugin-publish >=0.2,<0.3",)
@@ -24,7 +24,7 @@ class Writing(Plugin):
         Setting("writing_posts", "文章在哪", "content/posts"),
         Setting("writing_pages", "单页在哪", "content/pages", "关于、更新记录这些"),
         Setting("writing_images", "文章图片的网址", "assets/image/posts", "文件放在 public/ 下面同样的位置"),
-        Setting("writing_data", "资料在哪", "data", "友链、项目、奖项、节点的 .yml 文件"),
+        Setting("writing_data", "资料在哪", "data", "友链、项目、奖项、节点和网站文字的 .yml 文件"),
         Setting("writing_sticky", "置顶的字段", "sticky", "写在文章开头，网站认哪个就填哪个，空着就没有置顶"),
         Setting("writing_hours", "时区", 8, "比世界时早几小时，写日期用，-12 到 14", least=-12, most=14),
     )

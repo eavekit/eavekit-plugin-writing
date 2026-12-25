@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from .files import Missing
 from .pictures import Pictures
 from .service import Desk
+from .sitewords import Words
 
 
 class Strict(BaseModel):
@@ -126,11 +127,16 @@ class DataIn(Strict):
     items: list[dict] = Field(max_length=500)
 
 
+class WordsIn(Strict):
+    base: str = Field(max_length=16)
+    values: dict[str, bool | str | list[str] | None] = Field(max_length=200)
+
+
 def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> APIRouter:
     api = APIRouter()
     Db = Annotated[Session, host.db()]
     Me = Annotated[Any, host.user("writing:edit")]
-    pictures = Pictures(desk, data)
+    pictures, site_words = Pictures(desk, data), Words(desk)
 
     @api.get("/admin/posts")
     def posts(me: Me, db: Db, q: str = Query("", max_length=100)):
@@ -250,6 +256,21 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
         done = desk.save_data(db, name, title, body.base, items, check)
         if not check:
             host.audit(db, me, "data.save", name, str(len(items)))
+            db.commit()
+            done["queued"] = desk.store.queued
+        return done
+
+    @api.get("/admin/words")
+    def read_words(me: Me, db: Db):
+        """网站文字：有哪些字段、现在写着什么"""
+        return site_words.read(db)
+
+    @api.post("/admin/words")
+    def write_words(body: WordsIn, me: Me, db: Db, check: bool = False):
+        """改网站文字，只送改了的；带 check=1 只看改动，不写"""
+        done = site_words.save(db, body.base, body.values, check)
+        if not check:
+            host.audit(db, me, "words.save", ", ".join(body.values)[:200])
             db.commit()
             done["queued"] = desk.store.queued
         return done

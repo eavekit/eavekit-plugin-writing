@@ -10,6 +10,7 @@
 - 发布前能看改了哪几行。只动改过的那几行，注释、引号、次序都不变。别处改过同一篇会拦下来。
 - 文章能先藏起来，也能定好什么时候发。
 - 关于、更新记录这些单页，和友链、项目、奖项、时间线上的节点也能改。
+- 公告、按 F12 看到的话这些网站文字，在后台改，边写边看样子。有哪些能改由网站说。
 - 图片列出多大、谁在用。没人用的能删，换图网址不变。
 - 新图片先压缩，拍摄位置也就去掉了。带密码的文章只按标题搜，密码不往外给。
 
@@ -38,6 +39,21 @@ kit = Kit(Site(), [Writing()])
 Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 模型)
 ```
 
+网站文字要网站仓库里有两个文件，都在 `writing_data` 里。`words.form.yml` 说有哪些能改，后台只读它，加字段不用改插件：
+
+```yaml
+- group: 公告
+  look: note            # 预览的样子：note 一条公告，console 控制台，不写就没有预览
+  fields:
+    - { key: notice_on, name: 显示公告, kind: switch }
+    - { key: notice, name: 内容, kind: long, most: 200, help: 一两句话 }
+    - { key: notice_link, name: 链接上的字, kind: line, default: 看看 }   # default 是空着时网站用的，只拿来提示
+    - { key: notice_from, name: 从哪天起, kind: date }
+    - { key: notice_to, name: 到哪天止, kind: date, after: notice_from }  # 不能早于那一项
+```
+
+`kind` 有 `line` 一行字、`long` 多行字、`lines` 一行一句的列表、`switch` 开关、`url`、`color`、`date`、`pick` 几选一（写 `choices`）。内容写在 `words.yml`，一项一行，空着的不写。后台只改这一个文件。网站要把它们当纯文字，自己转义。
+
 不要它：从清单里去掉，重启。网站不受影响。
 
 ## 依赖
@@ -62,7 +78,7 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 | `writing_posts` | 文章在哪 | `content/posts` | |
 | `writing_pages` | 单页在哪 | `content/pages` | 关于、更新记录这些 |
 | `writing_images` | 文章图片的网址 | `assets/image/posts` | 文件放在 `public/` 下面同样的位置 |
-| `writing_data` | 资料在哪 | `data` | 友链、项目、奖项、节点的 `.yml` 文件 |
+| `writing_data` | 资料在哪 | `data` | 友链、项目、奖项、节点和网站文字的 `.yml` 文件 |
 | `writing_sticky` | 置顶的字段 | `sticky` | 写在文章开头，网站认哪个就填哪个，空着就没有置顶 |
 | `writing_hours` | 时区 | 8 | 比世界时早几小时，写日期用，-12 到 14 |
 
@@ -93,6 +109,8 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 | `POST /admin/images/replace` | `writing:edit` | 换一张图，格式要一样，网址不变 |
 | `GET /admin/data/{name}` | `writing:edit` | 读一份资料 |
 | `POST /admin/data/{name}` | `writing:edit` | 写一份资料，带 `check=1` 只看改动 |
+| `GET /admin/words` | `writing:edit` | 网站文字有哪些字段，现在写着什么 |
+| `POST /admin/words` | `writing:edit` | 改网站文字，只送改了的，空着就是去掉，带 `check=1` 只看改动 |
 
 ## 数据表
 
@@ -107,6 +125,10 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.6
+
+后台多了“网站文字”：公告、按 F12 看到的话这些，改了能先看样子，发布以后网站下次上线生效。有哪些能改，写在网站仓库的 `words.form.yml`，没有这个文件就没有能改的，别的照常。站点给了 `host.go` 和 `host.has`，又装了网站上线，发布完有个去上线的按钮。没有升级步骤，能直接退回 0.2.5。
 
 ### 0.2.5
 

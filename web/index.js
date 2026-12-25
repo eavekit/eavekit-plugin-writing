@@ -3,6 +3,7 @@ export { createData, FILES } from './data.js'
 export { createEditor } from './editor.js'
 export { createImages, redraw } from './images.js'
 export { createPosts } from './posts.js'
+export { createWords } from './words.js'
 export { insert, shrink, TOOLS, wrap } from './typing.js'
 
 export const writingPlugin = ({ menus = [] } = {}) => ({ name: 'writing', protocol: '0.1', requires: [], menus })

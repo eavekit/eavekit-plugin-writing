@@ -40,4 +40,7 @@
 [data-plugin="writing"] .file { position: relative; display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; margin: 0; padding: 0 14px; border: 1px solid var(--edge); border-radius: var(--round, 6px); cursor: pointer }
 [data-plugin="writing"] .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
 [data-plugin="writing"] .file:focus-within { outline: 2px solid currentColor; outline-offset: 2px }
+[data-plugin="writing"] label > small { margin-top: 4px }
+[data-plugin="writing"] .note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; padding: 12px 14px; background: var(--tile, transparent); border: 1px dashed var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="writing"] .term { margin: 4px 0 0; padding: 12px 14px; overflow-x: auto; background: #1e1e24; color: #e8e6e0; border-radius: var(--round, 6px); font: 14px/1.5 var(--mono, ui-monospace, monospace) }
 }
