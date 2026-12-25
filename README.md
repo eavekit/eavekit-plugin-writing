@@ -63,6 +63,7 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 | `writing_pages` | 单页在哪 | `content/pages` | 关于、更新记录这些 |
 | `writing_images` | 文章图片的网址 | `assets/image/posts` | 文件放在 `public/` 下面同样的位置 |
 | `writing_data` | 资料在哪 | `data` | 友链、项目、奖项、节点的 `.yml` 文件 |
+| `writing_sticky` | 置顶的字段 | `sticky` | 写在文章开头，网站认哪个就填哪个，空着就没有置顶 |
 | `writing_hours` | 时区 | 8 | 比世界时早几小时，写日期用，-12 到 14 |
 
 ## 权限
@@ -106,6 +107,10 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.5
+
+文章能置顶了：标题下面有开关，列表里看得出是哪篇。打开写 `sticky: true`，关掉去掉这一行；已经写着数字的不改，数字大的在前，`true` 当 1，怎么排由网站定。网站用别的字段，改 `writing_sticky`。接口里文章的 `meta` 和列表都多了 `sticky`，不送就不动。没有升级步骤。退回 0.2.4 前，先把在 0.2.5 里改过的草稿发布或放弃，不然旧版存不了它们。
 
 ### 0.2.4
 

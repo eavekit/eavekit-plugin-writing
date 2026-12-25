@@ -25,6 +25,7 @@ class Meta(Strict):
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     project: Short = ""
     hidden: bool | None = None  # 真的话网站上看不到，不写就不动
+    sticky: bool | None = None  # 置顶，不写就不动
 
 
 class PageMeta(Strict):

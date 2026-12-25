@@ -21,6 +21,8 @@ from .yamltext import edit_list, edit_map, load
 EDITABLE = ("title", "date", "tags", "categories", "description", "project")
 PAGE, PAGE_KEYS = "page:", ("title", "description")  # 单页的编号是 page:文件名，和文章共用草稿和编辑器
 EVERY, KEEP = 600_000, 20  # 草稿隔十分钟留一份以前的，最多留几份
+FIELD = re.compile(r"[A-Za-z_][\w-]{0,39}", re.ASCII)
+TAKEN = {*EDITABLE, "updated", "abbrlink", "password", "draft"}  # 这些各有各的用处，不能拿来当置顶
 FRONT = re.compile(r"---[ \t]*\r?\n(.*?\n)---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 
 
@@ -77,18 +79,23 @@ def tidy_date(value) -> str:
     return day if hit[4] is None else f"{day} {hit[4].zfill(2)}:{hit[5].zfill(2)}:{(hit[6] or '0').zfill(2)}"
 
 
-def shown(meta: dict) -> dict:
+def pinned(value) -> bool:
+    """true 和大于零的数字是置顶，数字大的排在前面，由网站排。"""
+    return value is True or type(value) in (int, float) and value > 0
+
+
+def shown(meta: dict, sticky: str = "") -> dict:
     """给页面看的部分。密码不往外给，只说有没有。"""
     listed = {k: meta[k] if isinstance(meta.get(k), list) else [str(meta[k])] if meta.get(k) else [] for k in ("tags", "categories")}
     return {"id": id_of(meta), "title": str(meta.get("title", "")), "date": tidy_date(meta.get("date")), "updated": tidy_date(meta.get("updated")),
             "description": str(meta.get("description") or ""), "project": str(meta.get("project") or ""), **listed,
-            "locked": bool(meta.get("password")), "hidden": meta.get("draft") is True}
+            "locked": bool(meta.get("password")), "hidden": meta.get("draft") is True, "sticky": bool(sticky) and pinned(meta.get(sticky))}
 
 
-def editable(pid: str, meta: dict) -> dict:
-    """给编辑器的那几项。"""
-    seen = shown(meta)
-    return {k: seen[k] for k in (PAGE_KEYS if pid.startswith(PAGE) else (*EDITABLE, "hidden"))}
+def editable(pid: str, meta: dict, sticky: str) -> dict:
+    """给编辑器的那几项。网站没有置顶的，就没有那一项。"""
+    seen = shown(meta, sticky)
+    return {k: seen[k] for k in (PAGE_KEYS if pid.startswith(PAGE) else (*EDITABLE, "hidden", *(["sticky"] if sticky else [])))}
 
 
 class Desk:
@@ -98,6 +105,14 @@ class Desk:
 
     def set(self, key: str):
         return self.kit.host.setting(f"writing_{key}")
+
+    @property
+    def sticky(self) -> str:
+        """文章开头用哪个字段写置顶，空着就是网站没有置顶。"""
+        name = self.set("sticky").strip()
+        if name and (name in TAKEN or not FIELD.fullmatch(name)):
+            raise Refuse("设置里“置顶的字段”不能用这个名字，换成 sticky 这样的英文名", 503)
+        return name
 
     @property
     def vault(self):
@@ -179,19 +194,26 @@ class Desk:
         except ValueError:
             raise Broken from None
 
+    def _full(self, pid: str, meta: dict, live: dict | None) -> dict:
+        """草稿里的信息。以前存的草稿没写置顶，照网站上现在的。"""
+        rest = {k: v for k, v in meta.items() if k != "sticky"}
+        if pid.startswith(PAGE) or not self.sticky:
+            return rest
+        return {**rest, "sticky": meta.get("sticky", bool(live and live["sticky"]))}
+
     def entries(self, db: Session, query: str = "") -> list[dict]:
         (files, bad), drafts = self._read(db), {d.id: d for d in db.scalars(select(Draft).where(~Draft.id.startswith(PAGE)))}
-        blank = {"title": "", "date": "", "updated": "", "description": "", "project": "", "tags": [], "categories": [], "locked": False, "hidden": False}
+        blank = {"title": "", "date": "", "updated": "", "description": "", "project": "", "tags": [], "categories": [], "locked": False, "hidden": False, "sticky": False}
         names = {path: path.rsplit("/", 1)[1] for path in bad}
         out = [{**blank, "id": path, "title": names[path], "published": True, "edited": False, "unread": why}
                for path, why in bad.items() if query.casefold() in names[path].casefold()]
         for pid in files.keys() | drafts.keys():
-            row = shown(files[pid][1]) if pid in files else {"id": pid, "locked": False, "hidden": False, "updated": ""}
+            row = shown(files[pid][1], self.sticky) if pid in files else {"id": pid, "locked": False, "hidden": False, "sticky": False, "updated": ""}
             text = files[pid][2] if pid in files else ""
             if pid in drafts:
                 try:
                     kept = self._draft(drafts[pid])
-                    row, text = {**row, **kept["meta"]}, kept["body"]
+                    row, text = {**row, **self._full(pid, kept["meta"], row)}, kept["body"]
                 except Broken:  # 只坏这一篇，别的照常列出来
                     row = {**blank, **row, "broken": True}
             row |= {"published": pid in files, "edited": pid in drafts}
@@ -206,9 +228,11 @@ class Desk:
         found, row = self._found(db, pid), db.get(Draft, pid)
         if not found and not row:
             raise Missing
-        live = {"meta": editable(pid, found[1]), "body": found[2]} if found else None
+        live = {"meta": editable(pid, found[1], self.sticky), "body": found[2]} if found else None
         now = version(found[3].encode()) if found else ""
         kept = self._draft(row) if row else None
+        if kept:
+            kept["meta"] = self._full(pid, kept["meta"], live and live["meta"])
         return {"id": pid, "locked": bool(found and found[1].get("password")), "live": live, "draft": kept, "base": row.base if row else now,
                 "now": now, "rev": row.rev if row else 0, "stale": bool(row and row.base != now),
                 "images": list(db.scalars(select(DraftImage.name).where(DraftImage.post_id == pid)))}
@@ -275,7 +299,8 @@ class Desk:
         row = db.get(History, hid)
         if not row or row.post_id != pid:
             raise Missing
-        return {**self._draft(row), "at": row.at}
+        kept, found = self._draft(row), self._found(db, pid)
+        return {**kept, "meta": self._full(pid, kept["meta"], found and shown(found[1], self.sticky)), "at": row.at}
 
     def drop(self, db: Session, pid: str) -> None:
         row = self._hold(db, pid)
@@ -311,16 +336,18 @@ class Desk:
         if not row:
             raise Missing
         kept = self._draft(row)
-        meta, body = kept["meta"], kept["body"].replace("\r\n", "\n")
+        sticky, meta, body = self.sticky, kept["meta"], kept["body"].replace("\r\n", "\n")
         if not meta["title"].strip() or not body.strip():
             raise Refused("标题和正文都要写")
         body = body if body.endswith("\n") else body + "\n"
         if found:
             path, old, _, text = found
-            before = shown(old)
+            before = shown(old, sticky)
             changes = {k: meta[k] or None for k in EDITABLE if k in meta and meta[k] != before[k]}
             if meta.get("hidden", before["hidden"]) != before["hidden"]:
                 changes["draft"] = meta["hidden"] or None
+            if sticky and not pid.startswith(PAGE) and meta.get("sticky", before["sticky"]) != before["sticky"]:  # 没拨过就不碰，写着数字的还是那个数字
+                changes[sticky] = meta["sticky"] or None
             if not pid.startswith(PAGE) or "updated" in old:  # 单页写着哪天改的才更新它。只写到日
                 changes["updated"] = self.now(at)[:10]
             front = edit_map(split(text)[0], changes)
@@ -331,7 +358,7 @@ class Desk:
             if self.store.read(db, path) is not None:
                 path = path.removesuffix(".md") + f" {pid}.md"
             front = edit_map("", {"title": meta["title"], "date": meta["date"], "abbrlink": pid, **{k: meta[k] for k in EDITABLE[2:] if meta[k]},
-                                  **({"draft": True} if meta.get("hidden") else {})})
+                                  **({"draft": True} if meta.get("hidden") else {}), **({sticky: True} if sticky and meta.get("sticky") else {})})
         return row, path, text if found else "", f"---\n{front}---\n{body}"
 
     def changes(self, db: Session, pid: str) -> dict:
@@ -362,7 +389,7 @@ class Desk:
         for content, base in files.values():
             if base is not None:
                 front, body = split(content.decode("utf-8"))
-                self._keep(db, None, pid, base, {"meta": editable(pid, load(front)), "body": body})
+                self._keep(db, None, pid, base, {"meta": editable(pid, load(front), self.sticky), "body": body})
         db.add_all(DraftImage(name=path.rsplit("/", 1)[1], post_id=pid, content=content) for path, (content, base) in files.items() if base is None)
 
     def _data(self, db: Session, name: str) -> tuple[str, str | None, str]:

@@ -17,7 +17,8 @@ export const createPage = host => {
   const area = () => document.querySelector('[data-plugin="writing"] .body')
 
   /* 列表 */
-  const mark = p => p.unread ? '读不出来' : p.broken ? '草稿解不开' : !p.published ? '草稿' : p.edited ? '有改动' : p.locked ? '加密' : ''
+  const state = p => p.unread ? '读不出来' : p.broken ? '草稿解不开' : !p.published ? '草稿' : p.edited ? '有改动' : p.locked ? '加密' : ''
+  const mark = p => [p.sticky && '置顶', state(p)].filter(Boolean).join('，')
   const show = k => { const { meta } = editor.s.post; Object.assign(k.s, { clash: false, review: null, history: null, at: '', cats: meta.categories?.join(' / ') ?? '', tags: meta.tags?.join('，') ?? '' }) }
   const open = (k, id) => async () => { await editor.open(id); show(k) }
   const item = (k, p) => k.row(p.id, p.title || '没有标题', [[p.date?.slice(0, 10), p.categories?.join(' / ')].filter(Boolean).join('　'), mark(p), p.unread], p.unread ? [] : p.broken
@@ -68,6 +69,7 @@ export const createPage = host => {
       ]),
       s.history && h('section', { class: 'sheet' }, [s.history.length ? h('ul', s.history.map(x => k.row(x.id, stamp(x.at), x.title, k.act('换回这份', async () => { await editor.restore(x.id); show(k); k.say('换回来了，刚才那份也留着') })))) : k.none('还没有以前的样子'), k.button('收起', () => { s.history = null })]),
       text('标题', meta.title, v => { meta.title = v }, { maxlength: 200 }),
+      'sticky' in meta && h('label', [h('input', { type: 'checkbox', checked: meta.sticky, onChange: e => { meta.sticky = e.target.checked; s.review = null; editor.touch() } }), '置顶']),
       h('details', [h('summary', '日期、分类、标签、摘要'),
         meta.date && text('日期', `${meta.date.slice(0, 10)}T${(meta.date.slice(11) || '08:00').slice(0, 5)}`, v => { if (v) meta.date = `${v.replace('T', ' ')}:00` }, { type: 'datetime-local' }),
         meta.categories && text('分类，用 / 隔开', s.cats, v => { s.cats = v; meta.categories = words(v, '/') }),

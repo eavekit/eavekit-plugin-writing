@@ -194,3 +194,68 @@ def test_password_is_not_kept_in_memory(desk):  # noqa: F811
     desk.admin.get("/admin/posts")
     known = next(p for p in desk.kit.plugins if p.name == "writing").desk._known
     assert len(known) == 1 and "pw-9999" not in str(known)
+
+
+def test_pin(desk):  # noqa: F811
+    file, url = desk.root / "content/posts/建站公告.md", "/admin/posts/8956865"
+
+    def listed():
+        return next(p for p in desk.admin.get("/admin/posts").json()["items"] if p["id"] == "8956865")["sticky"]
+
+    def top():
+        return [line for line in file.read_text("utf-8").splitlines() if line.startswith("sticky")]
+
+    assert desk.admin.get(url).json()["live"]["meta"]["sticky"] is False and not listed()
+    edit(desk, "8956865", {"sticky": True})
+    assert listed()  # 草稿里拨了，列表马上看得出
+    publish(desk, url)
+    assert top() == ["sticky: true"]
+    edit(desk, "8956865", {"sticky": False})
+    publish(desk, url)
+    assert top() == [] and not listed()
+
+    file.write_text(OPEN.replace("cover: false\n", "cover: false\nsticky: 100000000  # 一直在最上面\n"), "utf-8")
+    edit(desk, "8956865", {"title": "换个标题"})
+    publish(desk, url)
+    assert top() == ["sticky: 100000000  # 一直在最上面"] and listed()  # 数字不改成 true
+    edit(desk, "8956865", {"sticky": False})
+    edit(desk, "8956865", {"sticky": True}, "关了又打开\n")
+    publish(desk, url)
+    assert top() == ["sticky: 100000000  # 一直在最上面"]
+    now = desk.admin.get(url).json()
+    old = {k: v for k, v in now["live"]["meta"].items() if k != "sticky"}  # 旧页面和旧草稿没有这一项，照网站上的
+    assert desk.admin.post(f"{url}/draft", json={"base": now["base"], "rev": 0, "meta": old, "body": "正文二"}).status_code == 200
+    assert desk.admin.get(url).json()["draft"]["meta"]["sticky"] is True and listed()
+    publish(desk, url)
+    assert top() == ["sticky: 100000000  # 一直在最上面"]
+    edit(desk, "8956865", {"sticky": False})
+    publish(desk, url)
+    assert top() == [] and "tags:\n  - 公告   # 标签注释\n" in file.read_text("utf-8")
+
+    for given, on in (("0", False), ("-1", False), ("false", False), ("2.5", True), ("true", True)):
+        file.write_text(OPEN.replace("cover: false\n", f"sticky: {given}\n"), "utf-8")
+        assert desk.admin.get(url).json()["live"]["meta"]["sticky"] is on, given
+    pid = desk.admin.post("/admin/posts", json={"title": "新的置顶"}).json()["id"]
+    edit(desk, pid, {"sticky": True}, "x")
+    path = publish(desk, f"/admin/posts/{pid}").json()["path"]
+    assert "\nsticky: true\n" in (desk.root / path).read_text("utf-8")
+
+
+def test_pin_field(desk):  # noqa: F811
+    file, url = desk.root / "content/posts/建站公告.md", "/admin/posts/8956865"
+    desk.host.stored["writing_sticky"] = "top"
+    file.write_text(OPEN.replace("cover: false\n", "sticky: 3\n"), "utf-8")
+    assert desk.admin.get(url).json()["live"]["meta"]["sticky"] is False
+    edit(desk, "8956865", {"sticky": True})
+    publish(desk, url)
+    assert "\ntop: true\n" in file.read_text("utf-8") and "\nsticky: 3\n" in file.read_text("utf-8")
+    edit(desk, "8956865", body="改")
+    desk.host.stored["writing_sticky"] = ""  # 网站没有置顶
+    got = desk.admin.get(url).json()
+    assert "sticky" not in got["live"]["meta"] and "sticky" not in got["draft"]["meta"]
+    edit(desk, "8956865", {"sticky": False})
+    publish(desk, url)
+    assert "\ntop: true\n" in file.read_text("utf-8")
+    for bad in ("title", "draft", "password", "置顶", "a: b", "#x", "a\nb"):
+        desk.host.stored["writing_sticky"] = bad
+        assert desk.admin.get("/admin/posts").status_code == 503 and desk.admin.get(url).status_code == 503
