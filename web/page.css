@@ -1,0 +1,43 @@
+/* 都写在自己的范围里，放进 @layer，站点自己的样式总是优先。站点没给的变量用后面的默认值 */
+@layer plugin {
+[data-plugin="writing"] { --edge: var(--line, color-mix(in srgb, currentColor 22%, transparent)); --quiet: var(--soft, color-mix(in srgb, currentColor 72%, transparent)); max-width: 860px }
+[data-plugin="writing"] :is(h2, h3) { margin: 0 0 12px; line-height: 1.3 }
+[data-plugin="writing"] h3 { margin-top: 28px; font-size: 1.05em }
+[data-plugin="writing"] p { margin: 0 0 12px }
+[data-plugin="writing"] small { display: block; font-size: .875em; color: var(--quiet); overflow-wrap: anywhere }
+[data-plugin="writing"] :is(button, input, select, textarea) { font: inherit; box-sizing: border-box; min-height: 44px; padding: 0 14px; color: inherit; background: var(--tile, transparent); border: 1px solid var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="writing"] button { cursor: pointer; white-space: nowrap }
+[data-plugin="writing"] button:hover:enabled { border-color: currentColor }
+[data-plugin="writing"] :is(button.main, button[aria-pressed="true"]) { background: var(--sun, #b93520); color: var(--on-sun, #fff); border-color: transparent; font-weight: 600 }
+[data-plugin="writing"] button:disabled { opacity: .5; cursor: not-allowed }
+[data-plugin="writing"] :is(input, select, textarea) { width: 100%; min-width: 0 }
+[data-plugin="writing"] textarea { padding: 10px 14px; line-height: 1.6; resize: vertical }
+[data-plugin="writing"] input:is([type="checkbox"]) { width: 22px; min-height: 22px; margin: 0 8px 0 0; vertical-align: middle }
+[data-plugin="writing"] label { display: block; margin: 0 0 12px }
+[data-plugin="writing"] label > span { display: block; margin-bottom: 4px; font-size: .875em; color: var(--quiet) }
+[data-plugin="writing"] nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px }
+[data-plugin="writing"] ul { list-style: none; margin: 0; padding: 0 }
+[data-plugin="writing"] li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--edge) }
+[data-plugin="writing"] .what { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere }
+[data-plugin="writing"] .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+[data-plugin="writing"] .acts:empty { display: none }
+[data-plugin="writing"] .ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px }
+[data-plugin="writing"] :is(.wrong, .bad) { color: var(--bad, light-dark(#a3201a, #ff9b8f)) }
+[data-plugin="writing"] .good { color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
+[data-plugin="writing"] .none { color: var(--quiet) }
+[data-plugin="writing"] :is(.wrong, .said):empty { margin: 0 }
+[data-plugin="writing"] .diff { max-height: 50vh; overflow: auto; margin: 0 0 12px; padding: 12px; border: 1px solid var(--edge); border-radius: var(--round, 6px); font: .875em/1.6 var(--mono, ui-monospace, monospace); white-space: pre-wrap; overflow-wrap: anywhere }
+[data-plugin="writing"] .diff .a { color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
+[data-plugin="writing"] .diff .d { color: var(--bad, light-dark(#a3201a, #ff9b8f)) }
+[data-plugin="writing"] .diff .g { color: var(--quiet) }
+[data-plugin="writing"] :is(ul, .acts, details, input[type="search"]) { margin-bottom: 16px }
+[data-plugin="writing"] li .acts { margin: 0 }
+[data-plugin="writing"] .body { min-height: 50vh; margin-bottom: 16px; font-family: var(--mono, ui-monospace, monospace) }
+[data-plugin="writing"] summary { min-height: 44px; line-height: 44px; cursor: pointer }
+[data-plugin="writing"] .sheet { margin: 0 0 20px; padding: 16px; border: 1px solid var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="writing"] .sheet h3 { margin-top: 0 }
+[data-plugin="writing"] input[type="color"] { padding: 4px }
+[data-plugin="writing"] .file { position: relative; display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; margin: 0; padding: 0 14px; border: 1px solid var(--edge); border-radius: var(--round, 6px); cursor: pointer }
+[data-plugin="writing"] .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
+[data-plugin="writing"] .file:focus-within { outline: 2px solid currentColor; outline-offset: 2px }
+}

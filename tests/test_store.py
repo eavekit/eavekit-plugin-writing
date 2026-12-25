@@ -2,6 +2,7 @@
 import threading
 
 import pytest
+from conftest import OURS
 from eavekit import Kit, Plugin, Refuse
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -38,7 +39,7 @@ class Sender(Plugin):
 @pytest.fixture
 def desk(site):
     sender = Sender()
-    kit = Kit(site, [Safe(), sender, Writing()])
+    kit = Kit(site, [Safe(), sender, Writing()], replace=OURS)
     kit.prepare()
     app = FastAPI()
     app.include_router(kit.router())
@@ -76,7 +77,7 @@ def test_not_set_up_falls_back_to_the_folder(desk):
 def test_two_saves_at_once_do_not_both_win(site, tmp_path):
     """本机文件夹：两个人同时存同一份，后来的要看到前面的，不能悄悄盖掉。"""
     site.stored["writing_folder"] = str(tmp_path)
-    desk = Kit(site, [Safe(), Writing()]).plugins[-1].desk
+    desk = Kit(site, [Safe(), Writing()], replace=OURS).plugins[-1].desk
     gate, said = threading.Barrier(8), []
 
     def save(n):
@@ -104,3 +105,20 @@ def test_timed_needs_a_newer_publisher(desk):
     assert send().status_code == 200
     assert desk.shelf.sent[1] == 4_102_444_800_000
     assert "updated: 2100-01-01\n" in next(iter(desk.shelf.sent[0][0].values())).decode()
+
+
+def test_never_goes_around_a_broken_publish(site, tmp_path):
+    """发布插件坏了被跳过时，不退回去直接写服务器上的文件夹。"""
+    class Bad(Sender):
+        def start(self):
+            raise RuntimeError("坏了")
+
+    site.stored["writing_folder"] = str(tmp_path)
+    kit = Kit(site, [Safe(), Bad(), Writing()], replace=OURS, tolerate=True)
+    kit.prepare()
+    kit.start()
+    app = FastAPI()
+    app.include_router(kit.router())
+    got = TestClient(app, headers={"x-can": "writing:edit"}).get("/admin/posts")
+    assert "publish" in kit.broken and got.status_code == 503 and "发布插件没启动" in got.json()["detail"]
+    kit.stop()

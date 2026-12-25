@@ -1,0 +1,65 @@
+// 现成页面里反复用到的几样：外框、按钮、再问一次、时间。只给 page.js 用。不写模板：浏览器当场编译模板要放宽内容安全策略，所以用 h()
+import { h, onMounted, onUnmounted, reactive } from 'vue'
+
+// 样式跟着页面走，站点不用另外引。颜色都用协议第 10 节的变量
+const dress = () => {
+  const href = new URL('./page.css', import.meta.url).href
+  if (![...document.styleSheets].some(s => s.href === href) && !document.querySelector(`link[href="${href}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }))
+}
+
+const MIN = 6e4, HOUR = 60 * MIN, DAY = 24 * HOUR, two = n => String(n).padStart(2, '0')
+export const stamp = t => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}` }
+export const ago = t => {
+  const s = Date.now() - t
+  return s < MIN ? '刚刚' : s < HOUR ? `${s / MIN | 0} 分钟前` : s < DAY ? `${s / HOUR | 0} 小时前` : s < 30 * DAY ? `${s / DAY | 0} 天前` : stamp(t).slice(0, 10)
+}
+export const size = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
+
+/** 一页。load() 取数据，view(k) 画，state 是自己要记的。fresh 是切回这个窗口时再取一次 */
+export const page = (plugin, title, { state = {}, load, view, fresh = false, leave }) => ({
+  name: `Eavekit${plugin[0].toUpperCase()}${plugin.slice(1)}`,
+  setup() {
+    const s = reactive({ ...state, ready: false, busy: false, wrong: '', said: '', undo: null, ask: '' })
+    const say = (said, undo = null) => Object.assign(s, { said, undo })
+    const run = async what => {
+      if (s.busy) return
+      Object.assign(s, { busy: true, wrong: '', said: '', undo: null })
+      try { await what() } catch (e) { s.wrong = e.message }
+      s.busy = false
+    }
+    /** 不挡别的操作，搜索、换标签用：后来的结果盖掉先前的 */
+    const soon = what => what().then(() => { s.wrong = '' }, e => { s.wrong = e.message })
+    const look = () => run(async () => { await load(k); s.ready = true })
+    const button = (text, go, more = {}) => h('button', { type: 'button', ...more, disabled: s.busy || more.disabled, onClick: () => { s.ask = s.wrong = ''; return go() } }, text)
+    const k = {
+      s, say, run, soon, look, button,
+      act: (text, what, more) => button(text, () => run(what), more),
+      main: (text, what, more) => button(text, () => run(what), { class: 'main', ...more }),
+      /** 收不回来的，先问一句。id 在这一页里不能重 */
+      sure: (id, text, why, yes, what, more = {}) => s.ask === id
+        ? h('span', { class: 'ask', role: 'group', 'aria-label': why }, [h('span', why), button(yes, () => run(what), { class: 'main' }), button('先不', () => {})])
+        : h('button', { type: 'button', disabled: s.busy, ...more, onClick: () => { say(''); Object.assign(s, { ask: id, wrong: '' }) } }, text),
+      tabs: (now, items, pick) => h('nav', items.map(([key, name]) => h('button', { type: 'button', key, 'aria-pressed': key === now, onClick: () => { s.ask = ''; pick(key) } }, name))),
+      none: text => h('p', { class: 'none' }, text),
+      row: (key, name, notes, acts = []) => h('li', { key }, [h('div', { class: 'what' }, [h('b', name), ...[notes].flat().filter(Boolean).map(t => typeof t === 'string' ? h('small', t) : t)]), h('div', { class: 'acts' }, acts)]),
+      field: (name, more, tag = 'input', inside) => h('label', [h('span', name), h(tag, more, inside)])
+    }
+    const back = () => { if (!document.hidden && s.ready && !s.busy && !s.ask && !document.activeElement?.matches('input, textarea')) load(k).catch(() => {}) }
+    onMounted(() => { dress(); look(); if (fresh) document.addEventListener('visibilitychange', back) })
+    onUnmounted(() => { document.removeEventListener('visibilitychange', back); leave?.() })
+    return () => h('div', { 'data-plugin': plugin }, [
+      h('h2', title),
+      h('p', { class: 'wrong', role: 'alert' }, [s.wrong, s.wrong && !s.ready && [' ', button('再试', look)]]),
+      h('p', { class: 'said', role: 'status' }, [s.said, s.undo && [' ', button('撤销', () => { const undo = s.undo; run(undo) })]]),
+      s.ready && view(k)
+    ])
+  }
+})
+
+const SIGN = { a: '+ ', d: '- ', g: '  ' }
+/** 改了哪几行 */
+export const changes = parts => {
+  const all = parts.flatMap(p => p.lines), count = t => all.filter(l => l[0] === t).length
+  return [h('p', count('a') || count('d') ? `加 ${count('a')} 行，删 ${count('d')} 行` : '和已发布的一样，没有改动'),
+    h('div', { class: 'diff', tabindex: 0, role: 'region', 'aria-label': '改了哪几行' }, parts.flatMap(p => [h('b', p.path.split('/').pop()), ...p.lines.slice(0, 300).map(([t, text]) => h('div', { class: t === 'cut' ? 'g' : t }, t === 'cut' ? '⋯' : SIGN[t] + text)), p.lines.length > 300 && h('div', { class: 'g' }, `还有 ${p.lines.length - 300} 行`)]))]
+}

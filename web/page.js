@@ -1,0 +1,144 @@
+// 现成的写作页，在后台安装时由插件管理加载：文章、资料、图片。站点也可以不用它，照 index.js 自己写。预览要用网站自己的排版，所以这里没有
+import { h, reactive } from 'vue'
+import { definePlugin } from 'eavekit-web'
+import { createData, createEditor, createImages, createPosts, FILES, insert, redraw, shrink, TOOLS, wrap, writingPlugin } from './index.js'
+import { FIELDS, fill, nameOf, START } from './fields.js'
+import { changes, page, size, stamp } from './parts.js'
+
+const words = (text, by) => text.split(by).map(x => x.trim()).filter(Boolean)
+const local = t => stamp(t).replace(' ', 'T')
+
+export const createPage = host => {
+  let it // 这一页，load 时才有
+  const posts = createPosts(host, { reactive }), data = createData(host, { reactive }), images = createImages(host, { reactive })
+  const editor = createEditor(host, { reactive, clock: () => stamp(Date.now()).slice(11), failed: e => { it.s.wrong = e.message }, clash: () => { it.s.clash = true } })
+  const LOAD = { posts: () => posts.load(), pages: () => posts.loadPages(), data: () => data.load(), images: () => images.load() }
+  const load = k => { it = k; return LOAD[k.s.tab]() }
+  const area = () => document.querySelector('[data-plugin="writing"] .body')
+
+  /* 列表 */
+  const mark = p => p.unread ? '读不出来' : p.broken ? '草稿解不开' : !p.published ? '草稿' : p.edited ? '有改动' : p.locked ? '加密' : ''
+  const show = k => { const { meta } = editor.s.post; Object.assign(k.s, { clash: false, review: null, history: null, at: '', cats: meta.categories?.join(' / ') ?? '', tags: meta.tags?.join('，') ?? '' }) }
+  const open = (k, id) => async () => { await editor.open(id); show(k) }
+  const item = (k, p) => k.row(p.id, p.title || '没有标题', [[p.date?.slice(0, 10), p.categories?.join(' / ')].filter(Boolean).join('　'), mark(p), p.unread], p.unread ? [] : p.broken
+    ? k.sure(p.id, '丢弃草稿', p.published ? '发布过的那版还在' : '丢弃以后找不回来', '丢弃', async () => { await posts.drop(p.id); await load(k) }) : k.act('打开', open(k, p.id)))
+  const list = k => {
+    const rows = posts.rows()
+    return [
+      h('div', { class: 'acts' }, k.main('写文章', async () => { await editor.create(); show(k) })),
+      h('input', { type: 'search', maxlength: 100, placeholder: '搜标题和正文', 'aria-label': '搜标题和正文', value: posts.s.words, onInput: e => { posts.s.words = e.target.value; posts.seek(x => { k.s.wrong = x.message }) } }),
+      k.tabs(posts.s.tab, [['all', '全部'], ['draft', '没发布的']], tab => { posts.s.tab = tab }),
+      rows?.length ? h('ul', rows.map(p => item(k, p))) : k.none(posts.s.found ? '没找到' : posts.s.tab === 'draft' ? '都发布了' : '还没有文章')
+    ]
+  }
+
+  /* 编辑 */
+  const close = async () => { await editor.keep(); editor.s.post = null; await load(it) }
+  const publish = (k, got, at) => async () => {
+    const { title } = editor.s.post.meta, queued = await editor.publish(got, at)
+    show(k)
+    k.say(at ? `${title} 定在 ${stamp(at)} 发` : queued ? `${title} 排队发布了` : `${title} 发布了`)
+  }
+  const review = k => async () => {
+    const { meta, body } = editor.s.post
+    if (!meta.title.trim() || !body.trim()) throw new Error(meta.title.trim() ? '还没写正文' : '还没写标题')
+    const got = await editor.changes()
+    if (got) k.s.review = got; else k.say('没有改动')
+  }
+  const picture = k => e => {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (file) k.run(async () => {
+      const blob = await shrink(file).catch(() => { throw new Error('这张图打不开，换成 JPG 或 PNG 试试') }), src = await editor.addImage(blob)
+      if (src && area()) insert(area(), `\n![${file.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '')}](${src})\n`)
+      k.say(`图片从 ${size(file.size)} 压到 ${size(blob.size)}，拍摄位置去掉了`)
+    })
+  }
+  const desk = k => {
+    const { post } = editor.s, { meta } = post, { s } = k, typed = set => e => { set(e.target.value); s.review = null; editor.touch() }
+    const text = (name, value, set, more) => k.field(name, { value, onInput: typed(set), ...more }), fresh = !post.live
+    return h('div', { key: editor.s.turn }, [
+      h('div', { class: 'acts' }, [k.act('返回', close), h('span', { class: 'none', role: 'status' }, post.note), k.main('发布', review(k)), k.act('以前的样子', async () => { s.history = await editor.history() })]),
+      s.clash && h('div', { class: 'acts bad' }, ['别的窗口先存过这篇。', k.act('留这里的', async () => { await editor.insist(); s.clash = false }), k.act('用那边的', open(k, post.id))]),
+      post.stale && h('p', { class: 'bad' }, '这篇在别处也改过了，发布前看清楚差别'),
+      s.review && h('section', { class: 'sheet', 'aria-label': '发布前看一眼' }, [
+        changes([s.review]), s.review.stale && h('p', { class: 'bad' }, '现在发布，红色的行会被去掉'),
+        k.field('什么时候发，空着就是现在', { type: 'datetime-local', value: s.at, min: local(Date.now()), onInput: e => { s.at = e.target.value } }),
+        h('div', { class: 'acts' }, [k.main(s.at ? '定时发布' : '发布', () => publish(k, s.review, s.at ? new Date(s.at).getTime() : undefined)()), k.button('再改改', () => { s.review = null })])
+      ]),
+      s.history && h('section', { class: 'sheet' }, [s.history.length ? h('ul', s.history.map(x => k.row(x.id, stamp(x.at), x.title, k.act('换回这份', async () => { await editor.restore(x.id); show(k); k.say('换回来了，刚才那份也留着') })))) : k.none('还没有以前的样子'), k.button('收起', () => { s.history = null })]),
+      text('标题', meta.title, v => { meta.title = v }, { maxlength: 200 }),
+      h('details', [h('summary', '日期、分类、标签、摘要'),
+        meta.date && text('日期', `${meta.date.slice(0, 10)}T${(meta.date.slice(11) || '08:00').slice(0, 5)}`, v => { if (v) meta.date = `${v.replace('T', ' ')}:00` }, { type: 'datetime-local' }),
+        meta.categories && text('分类，用 / 隔开', s.cats, v => { s.cats = v; meta.categories = words(v, '/') }),
+        meta.tags && text('标签，用逗号隔开', s.tags, v => { s.tags = v; meta.tags = words(v, /[,，、]/) }),
+        text('摘要', meta.description ?? '', v => { meta.description = v }, { maxlength: 500 }),
+        meta.tags && h('label', [h('input', { type: 'checkbox', checked: !!meta.hidden, onChange: e => { meta.hidden = e.target.checked; editor.touch() } }), '网站上先不显示'])]),
+      h('div', { class: 'acts tools', role: 'toolbar', 'aria-label': '排版' }, [...TOOLS.map(([kind, name]) => h('button', { type: 'button', onClick: () => wrap(area(), kind) }, name)), h('label', { class: 'file' }, ['图片', h('input', { type: 'file', accept: 'image/*', disabled: s.busy, onChange: picture(k) })])]),
+      h('textarea', { class: 'body', 'aria-label': '正文', spellcheck: false, placeholder: '写点什么', value: post.body, onInput: typed(v => { post.body = v }) }),
+      post.saved && k.sure('discard', fresh ? '删除草稿' : '放弃改动', fresh ? '删掉后找不回来' : '会回到已发布的样子', fresh ? '删除' : '放弃', async () => { await editor.discard(); if (editor.s.post) show(k); else await load(k); k.say(fresh ? '草稿删掉了' : '改动放弃了') })
+    ])
+  }
+
+  /* 资料 */
+  const put = k => e => {
+    e.preventDefault()
+    const { kind, index, now } = k.s.form, next = fill(kind, index < 0 ? {} : data.s.files[kind].items[index], now)
+    if (next.id && data.s.files[kind].items.some((x, i) => i !== index && x.id === next.id)) { k.s.wrong = '这个短名用过了'; return }
+    k.s.wrong = ''
+    const undo = data.change(kind, items => { if (index < 0) items.push(next); else items[index] = next })
+    k.s.form = null
+    k.say(`${index < 0 ? '加了' : '改了'}${nameOf(next)}，还没发布`, undo)
+  }
+  const form = k => {
+    const { kind, index, now } = k.s.form
+    return h('form', { class: 'sheet', onSubmit: put(k) }, [
+      h('h3', `${index < 0 ? '加一条' : '改'}${FILES[kind]}`),
+      ...FIELDS[kind].map(([key, name, { pick, ...more } = {}]) => pick
+        ? k.field(name, { value: now[key] ?? '', onChange: e => { now[key] = e.target.value } }, 'select', [...new Set(['', ...pick.map(p => p[0]), now[key] ?? ''])].map(v => h('option', { value: v }, pick.find(p => p[0] === v)?.[1] ?? (v || '不写'))))
+        : k.field(name, { maxlength: 200, ...more, value: now[key] ?? '', onInput: e => { now[key] = e.target.value } })),
+      h('div', { class: 'acts' }, [h('button', { class: 'main' }, '好'), k.button('取消', () => { k.s.form = null }),
+        index >= 0 && k.button('删掉这条', () => { const was = nameOf(data.s.files[kind].items[index]), undo = data.change(kind, items => items.splice(index, 1)); k.s.form = null; k.say(`删了${was}，还没发布`, undo) })])
+    ])
+  }
+  const facts = k => {
+    const { s } = data, edit = i => { k.s.form = { kind: s.tab, index: i, now: { ...i < 0 ? START[s.tab] : s.files[s.tab].items[i] } } }
+    if (k.s.form) return form(k)
+    if (k.s.parts) return h('section', { class: 'sheet' }, [changes(k.s.parts), h('div', { class: 'acts' }, [k.main('发布', async () => { const wait = await data.publish(); k.s.parts = null; k.say(wait ? '资料排队发布了' : '资料发布了') }), k.button('再改改', () => { k.s.parts = null })])])
+    return [
+      k.tabs(s.tab, Object.entries(FILES).filter(([key]) => s.files[key]), tab => { s.tab = tab }),
+      s.files[s.tab] ? [
+        h('div', { class: 'acts' }, [k.button('加一条', () => edit(-1)), data.dirty().length > 0 && k.main('发布资料的改动', async () => {
+          try { k.s.parts = await data.changes() } catch (e) { if (e.status === 409) k.s.reread = true; throw e }
+        }), k.s.reread && k.sure('reread', '读新的', '这里没发布的改动会丢掉', '读新的', async () => { await data.reread(); k.s.reread = false })]),
+        h('ul', s.files[s.tab].items.map((x, i) => k.row(i, nameOf(x), [x.date ?? x.since, x.tagline ?? x.text ?? x.prize].filter(Boolean).map(String), k.button('改', () => edit(i)))))
+      ] : k.none('网站里没有这几份资料')
+    ]
+  }
+
+  /* 图片 */
+  const swap = (k, x) => e => {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (file) k.run(async () => { const wait = await images.replace(x, await redraw(file, x.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg'))); k.say(wait ? '换图排队发布了' : '图换好了') })
+  }
+  const gallery = k => {
+    const { items, total, unread } = images.s, idle = images.unused()
+    return [
+      h('p', `${items.length} 张，一共 ${size(total)}`),
+      unread.length > 0 && h('p', { class: 'bad' }, `有 ${unread.length} 份内容没读到，说不准哪张没人用，先不能删`),
+      idle.length > 0 && k.sure('idle', `删掉没人用的 ${Math.min(idle.length, 100)} 张`, '网站上就没有这些图了', '删掉', async () => { const wait = await images.remove(idle.slice(0, 100)); k.say(wait ? '删图排队发布了' : '删掉了') }),
+      h('ul', items.map(x => k.row(x.path, x.path.split('/').pop(), [size(x.size), x.used.length ? `${x.used.length} 处在用` : '没人用'], h('label', { class: 'file' }, ['换一张', h('input', { type: 'file', accept: 'image/*', disabled: k.s.busy, onChange: swap(k, x) })]))))
+    ]
+  }
+  const VIEW = { posts: list, pages: k => posts.s.pages.length ? h('ul', posts.s.pages.map(p => item(k, { published: true, ...p }))) : k.none('没有单页，看看设置里“单页在哪”对不对'), data: facts, images: gallery }
+  return page('writing', '写作', {
+    state: { tab: 'posts', clash: false, review: null, history: null, at: '', cats: '', tags: '', form: null, parts: null, reread: false }, load, leave: () => { editor.keep().catch(() => {}) },
+    view: k => editor.s.post ? desk(k) : [
+      k.tabs(k.s.tab, [['posts', '文章'], ['pages', '单页'], ['data', '资料'], ['images', '图片']], tab => k.run(async () => { await LOAD[tab](); Object.assign(k.s, { tab, form: null, parts: null }) })),
+      VIEW[k.s.tab](k)
+    ]
+  })
+}
+
+export default host => definePlugin(writingPlugin({ menus: [{ path: '/writing', title: '写作', component: createPage(host) }] }))

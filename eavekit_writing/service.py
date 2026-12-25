@@ -109,6 +109,8 @@ class Desk:
         found = self.kit.service("content")
         if found and found.on:
             return found
+        if any("content" in b.plugin.provides for b in self.kit.broken.values()):  # 不能绕开排队，直接写到服务器上
+            raise Refuse("发布插件没启动，先不能读写文章", 503)
         if not (folder := self.set("folder")):
             raise Refuse("没有地方放文章，装上发布插件并填好仓库，或者填 writing_folder", 503)
         return FolderStore(folder, self._lock)

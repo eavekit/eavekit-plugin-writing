@@ -1,10 +1,30 @@
 {
   "name": "eavekit-writing-web",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
-  "exports": "./index.js",
-  "files": ["index.js", "data.js", "editor.js", "images.js", "posts.js", "typing.js"],
-  "peerDependencies": { "vue": "^3.5.0", "eavekit-web": "^0.1.0" },
-  "scripts": { "test": "node --test" }
+  "exports": {
+    ".": "./index.js",
+    "./page.js": "./page.js",
+    "./page.css": "./page.css"
+  },
+  "files": [
+    "data.js",
+    "editor.js",
+    "fields.js",
+    "images.js",
+    "index.js",
+    "page.css",
+    "page.js",
+    "parts.js",
+    "posts.js",
+    "typing.js"
+  ],
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "eavekit-web": "^0.1.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
 }

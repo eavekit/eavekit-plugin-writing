@@ -11,7 +11,10 @@ class Writing(Plugin):
     name = "writing"
     title = "写作"
     protocol = "0.1"
-    version = "0.2.3"
+    version = "0.2.4"
+    project = "eavekit/eavekit-plugin-writing"
+    depends = ("eavekit/eavekit-plugin-safety >=0.1,<0.2",)
+    suggests = ("eavekit/eavekit-plugin-publish >=0.2,<0.3",)
     needs = ("vault",)
     uses = ("content",)
     metadata = Base.metadata

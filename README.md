@@ -28,6 +28,8 @@ kit = Kit(Site(), [Writing()])
 1. 说好文章放在哪，二选一：装上发布插件，提交到 GitHub；或者填 `writing_folder`，直接写服务器上的文件夹。都没有时接口回 503。
 2. 网站的文件夹和默认的不一样，改 `writing_posts`、`writing_pages`、`writing_images`、`writing_data`。
 
+页面用现成的：`import writing from 'eavekit-writing-web/page.js'`，把 `writing(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。它没有预览：预览要用网站自己的排版。
+
 要协议 0.1，SQLite 或 PostgreSQL 都行。
 
 资料自带友链、项目、奖项、节点四种，字段在 `api.py`。网站的字段不一样，就传自己的，会换掉自带的：
@@ -40,6 +42,14 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 
 ## 依赖
 
+- 要一起装：[安全防护](https://github.com/eavekit/eavekit-plugin-safety) 0.1.x。站点自己给 `vault` 的，在 `site.toml` 里写明替代，不然启动时报错，报错里有写法：
+
+```toml
+[replace]
+"eavekit/eavekit-plugin-safety" = "site"
+```
+
+- 一起装更好：[发布](https://github.com/eavekit/eavekit-plugin-publish)。
 - 必须有的：能力 `vault`，由站点或别的插件提供。`seal(用途, 文字)` 封起来，`open(用途, 密文)` 打开，打不开抛 `ValueError`。用途是 `writing.draft`。
 - 有就用的：能力 `content`，发布插件就提供它，写法在 `files.py` 开头。没有就直接写 `writing_folder`。它没有 `listing` 时管不了图片，没有 `timed` 时不能定时，别的照常。
 - 听的事件：`publish.returned(db, 文章, {位置: (内容, 改之前的版本)})`，排着队的不发了，放回草稿。
@@ -96,6 +106,10 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.4
+
+后台有现成的写作页：文章、单页、资料和图片，装了插件管理的站点，装上就有。要框架 0.1.10。自己给 `vault` 的站点，升级时在 `site.toml` 加上“依赖”里写的替代。没有升级步骤，能直接退回 0.2.3。
 
 ### 0.2.3
 
