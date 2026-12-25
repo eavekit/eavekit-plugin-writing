@@ -96,7 +96,7 @@ ways:
   - name: 支付宝
     on: false
     image: /assets/image/posts/form/ali.png
-    ink: 4
+    ink: 4   # 网站自己用的
   - name: 银行
     on: true
 """
@@ -173,7 +173,8 @@ def test_without_step_up(money, monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["fields: []", "fields: [{ key: a, name: 甲, kind: list, fields: [{ key: b, name: 乙, kind: line }] }]",
-                                 "careful: true, fields: [{ key: b, name: 乙, kind: line }]", "fields: [{ key: b, name: 乙, kind: line }, { key: b, name: 丙, kind: line }]"])
+                                 "careful: true, fields: [{ key: b, name: 乙, kind: line }]", "fields: [{ key: b, name: 乙, kind: line }, { key: b, name: 丙, kind: line }]",
+                                 "fields: [{ key: at, name: 时间, kind: line }]"])
 def test_wrong_lists(money, bad):
     (money.root / "data/sponsor.form.yml").write_text(f"title: 甲\ngroups:\n  - group: 乙\n    fields:\n      - {{ key: a, name: 甲, kind: list, {bad} }}\n", "utf-8")
     assert "写得不对" in money.admin.get(URL).json()["detail"]
@@ -182,3 +183,73 @@ def test_wrong_lists(money, bad):
 def test_yaml_reads_like_the_website():
     assert load("on: yes\noff: 12:30\nno: 1.5\nyes: true\n") == {"on": "yes", "off": "12:30", "no": 1.5, "yes": True}
     assert edit_map("on: true\n", {"on": False, "say": "no", "at": "12:30"}) == "on: false\nsay: no\nat: 12:30\n"
+
+
+ROWS = """items:   # 整个列表
+  # 先写的在前
+  - name: 甲   # 名字
+    icon: |
+      #..#
+      .##.
+    step: 一
+
+  # 乙的说明
+  - name: 乙
+    # 图
+    icon: |
+      ####
+      #  #
+
+    step: '二'   # 第二步
+
+  - name: 丙
+    step: 三
+
+# 下一段
+star: 好
+"""
+
+
+def rows(text, change, key="items"):
+    old = load(text)[key]
+    new, origins = change([(x, i) for i, x in enumerate(old)])
+    return edit_map(text, {key: new}, {key: origins})
+
+
+def swap(*order):
+    return lambda all: ([all[i][0] for i in order], list(order))
+
+
+def test_only_the_changed_row_moves():
+    def one(all):
+        return [all[0][0], {**all[1][0], "step": "改了"}, all[2][0]], [0, 1, 2]
+    assert rows(ROWS, one) == ROWS.replace("step: '二'   # 第二步", "step: 改了")
+    first = ROWS.index("  # 乙的说明")
+    third = ROWS.index("  - name: 丙")
+    end = ROWS.index("\n# 下一段")
+    head, a = ROWS[:ROWS.index("  - name: 甲")], ROWS[ROWS.index("  - name: 甲"):first]
+    b, c, tail = ROWS[first:third], ROWS[third:end] + "\n", ROWS[end + 1:]
+    assert rows(ROWS, swap(0, 1, 2)) == ROWS
+    whole = ROWS[:ROWS.index("  # 先写")]
+    note = "  # 先写的在前\n"
+    assert head == whole + note
+    assert rows(ROWS, swap(2, 1, 0)) == whole + c + b + note + a + tail
+    assert rows(ROWS, swap(0, 2)) == whole + note + a + c + tail
+    added = rows(ROWS, lambda all: ([*[x for x, _ in all], {"name": "丁", "icon": "#.\n.#\n"}], [0, 1, 2, None]))
+    assert added == ROWS.replace("    step: 三\n", "    step: 三\n\n  - name: 丁\n    icon: |\n      #.\n      .#\n")
+
+
+def test_rows_on_one_line():
+    text = "ways:\n  # 都在这\n  - { name: 甲, show: true }   # 常用\n  - { name: 乙, show: true }\n\n# 完\n"
+    got = rows(text, lambda all: ([{"name": "丙"}, all[1][0], {"name": "甲", "show": False}], [None, 1, 0]), "ways")
+    assert got == "ways:\n  # 都在这\n  - { name: 丙 }\n  - { name: 乙, show: true }\n  - { name: 甲, show: false }   # 常用\n\n# 完\n"
+
+
+@pytest.mark.parametrize("text", ["items: [{ a: 1 }, { a: 2 }]\n", "items:\n  -\n    a: 1\n  - a: 2\n", "items:\n- a: 1\n- a: 2",
+                                  "items:\n    -   a: 1\n        b: |+\n          x\n\n    -   a: 2\n", "items:\n  - a: 1\n    b: |+\n      x\n\n  - a: 2\nz: 1\n"])
+def test_unusual_lists_still_right(text):
+    """写法特别的，内容也不能错。"""
+    for order in ((1, 0), (1,), (0,)):
+        assert load(rows(text, swap(*order)))["items"] == [load(text)["items"][i] for i in order]
+    got = rows(text, lambda all: ([{**all[0][0], "a": 9}, {"c": "新"}, all[1][0]], [0, None, 1]))
+    assert [x.get("a") for x in load(got)["items"]] == [9, None, 2] and load(got).get("z") == load(text).get("z")

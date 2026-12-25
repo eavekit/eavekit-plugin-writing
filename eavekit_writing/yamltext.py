@@ -49,7 +49,8 @@ def load(text: str):
 
 
 def dump(value, flow: bool = False) -> str:
-    return yaml.dump(value, Dumper=_Dumper, allow_unicode=True, sort_keys=False, width=10**9, default_flow_style=flow)
+    text = yaml.dump(value, Dumper=_Dumper, allow_unicode=True, sort_keys=False, width=10**9, default_flow_style=flow)
+    return text[:-4] if text.endswith("\n...\n") else text  # 末尾有空行的多行文字，后面会多一行表示结束的 ...
 
 
 def _blocks(text: str, start: str) -> list[str]:
@@ -71,8 +72,88 @@ def _spaced(block: str) -> bool:
     return any(not line.strip() for line in _tail(block).splitlines())
 
 
-def edit_map(text: str, changes: dict) -> str:
-    """改最外层的几个键，值为 None 表示删掉。"""
+def _one_line(item: dict, like: str) -> str:
+    """写成一行，花括号里留不留空格照着 like。"""
+    new = dump(item, True).rstrip("\n")
+    return f"{{ {new[1:-1]} }}" if like.lstrip(" -").startswith("{ ") else new
+
+
+def _edit_flow(text: str, item: dict) -> str:
+    """改写成一行的那种，后面的注释留着。"""
+    node = yaml.compose(text, _Loader).value[0]
+    return text[:node.start_mark.index] + _one_line(item, text) + text[node.end_mark.index:]
+
+
+def _edit_row(text: str, indent: int, old: dict, item: dict) -> str:
+    """改列表里的一条，只动变了的那几项。text 从 - 那一行开始。"""
+    if item == old:
+        return text
+    if re.match(r" *- *\{", text):
+        return _edit_flow(text, item)
+    lines = text.split("\n")
+    lines[0] = " " * indent + lines[0][indent:]
+    inner = "\n".join(line[min(indent, len(line) - len(line.lstrip(" "))):] for line in lines)
+    changes = {k: item.get(k) for k in [*old, *item] if k not in item or k not in old or item[k] != old[k]}
+    new = "\n".join(line and " " * indent + line for line in edit_map(inner, changes).split("\n"))
+    dash = text.index("-")
+    return text[:dash + 1] + new[dash + 1:]
+
+
+def _edit_rows(block: str, items: list[dict], origins: list[int | None]) -> str | None:
+    """改一个键下面的列表，没变的条目原样搬过去。origins 是每条原来排第几，新加的是 None。写法特别、没把握的返回 None。
+
+    紧挨在一条上面的注释跟着那条走。
+    """
+    [(key, old)] = load(block).items()
+    node = yaml.compose(block, _Loader).value[0][1]
+    if not items or not old or not isinstance(node, yaml.SequenceNode) or node.flow_style:
+        return None
+    end = _tail(block)
+    body = block[:len(block) - len(end)]
+    starts = [body.rfind("\n", 0, n.start_mark.index) + 1 for n in node.value]
+    dashes = {re.match(r" *(?:- +)?", body[at:]).group().find("-") for at in starts}
+    if len(dashes) != 1 or -1 in dashes or not body.endswith("\n"):
+        return None
+    dash, lead = dashes.pop(), []
+    # 比 - 缩进更深的 # 可能是像素图标，不算注释
+    for at, start in enumerate(starts):
+        lead.append(re.search(rf"(?:^ {{0,{dash}}}#.*\n)*\Z", body[starts[at - 1] if at else body.index("\n") + 1:start], re.M).group())
+    if not any(lead[1:]):
+        lead[0] = ""  # 只有第一条上面有，说的是整个列表
+    cuts = [start - len(above) for start, above in zip(starts, lead, strict=True)] + [len(body)]
+    rows = [body[a:b] for a, b in zip(cuts, cuts[1:], strict=False)]
+    gap = len(rows) > 1 and all(row.endswith("\n\n") for row in rows[:-1])
+    flow, out = all(n.flow_style for n in node.value), []
+    for item, at in zip(items, origins, strict=True):
+        if at is None:
+            new = f"- {_one_line(item, rows[-1][len(lead[-1]):])}\n" if flow else dump([item])
+            out.append("".join(" " * dash + line if line.strip() else line for line in new.splitlines(keepends=True)))
+        else:
+            above = len(lead[at])
+            out.append(lead[at] + _edit_row(rows[at][above:], node.value[at].start_mark.column, old[at], item))
+    if gap:
+        out = [row if row.endswith("\n\n") else row + "\n" for row in out]
+    out[-1] = out[-1].rstrip("\n") + "\n"
+    new = body[:cuts[0]] + "".join(out) + end
+    return new if load(new) == {key: items} else None
+
+
+def _edit_value(block: str, key: str, value, origins: list[int | None] | None) -> str:
+    if origins is not None and value:
+        try:
+            if new := _edit_rows(block, value, origins):
+                return new
+        except (Refused, yaml.YAMLError):  # 改不成就整个列表重写
+            pass
+    new, end = dump({key: value}), _tail(block)
+    return new + (end if load(new + end) == {key: value} else end.lstrip("\n"))  # 末尾空行也算内容的多行文字，后面不能再接空行
+
+
+def edit_map(text: str, changes: dict, origins: dict[str, list[int | None]] | None = None) -> str:
+    """改最外层的几个键，值为 None 表示删掉。
+
+    origins 说列表的每一条原来排第几，新加的写 None；给了就只动变了的那几条。
+    """
     want = {**(load(text) or {}), **changes}
     want = {k: v for k, v in want.items() if v is not None or k not in changes}
     blocks, left = _blocks(text, r"[^\s#\-][^:]*:"), dict(changes)
@@ -86,7 +167,7 @@ def edit_map(text: str, changes: dict) -> str:
         if value == load(block)[key]:
             out.append(block)
         else:
-            out.append(("" if value is None else dump({key: value})) + _tail(block))
+            out.append(_tail(block) if value is None else _edit_value(block, key, value, (origins or {}).get(key)))
     body = "".join(out)
     more = {k: v for k, v in left.items() if v is not None}
     return _checked(body + ("\n" if body and not body.endswith("\n") else "") + (dump(more) if more else ""), want)

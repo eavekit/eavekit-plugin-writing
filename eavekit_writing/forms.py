@@ -67,6 +67,8 @@ class Item(BaseModel):
             raise ValueError("只有 list 要写 fields，也必须写")
         if any(f.kind == "list" for f in self.fields):
             raise ValueError("list 里面不能再套 list")
+        if any(f.key == "at" for f in self.fields):
+            raise ValueError("list 里面的字段不能叫 at，后台用它记每条原来排第几，换个名字")
         if self.kind == "list" and self.careful:
             raise ValueError("careful 写在 list 里面的那一项上")
         _apart(self.fields)
@@ -314,7 +316,7 @@ class Forms:
         items, images = form.items, Images(self.desk, db, name, new=True)
         if values.keys() - items.keys():
             raise Refused("网站没有这一项")
-        fresh, pairs, careful = {}, [], []
+        fresh, origins, pairs, careful = {}, {}, [], []
         for key, value in values.items():
             item = items[key]
             try:
@@ -329,6 +331,7 @@ class Forms:
                     except ValueError:
                         raise ValueError("网站里手写的格式不对，先在仓库里改好") from None
                     fresh[key] = _put_rows(item, old, value, images)
+                    origins[key] = [given.get("at") for given in value or []]
                     for row, given in zip(fresh[key] or [], value or [], strict=True):
                         was = old[given["at"]] if given.get("at") is not None else {}
                         self._compare(item.fields, was, row, _title(item, row), images, pairs, careful)
@@ -338,7 +341,7 @@ class Forms:
             _in_order(items, {**now, **fresh})
         except ValueError as e:
             raise Refused(str(e)) from e
-        new = edit_map(text, fresh)
+        new = edit_map(text, fresh, origins)
         if check:
             return {"path": path, "lines": (lines := diff(text, new)), "private": private(lines), "images": pairs, "careful": careful}
         if new != text:
