@@ -12,21 +12,22 @@ from eavekit_writing.yamltext import dump, edit_list, edit_map, load
 class Desk:
     """站长，和他的网站文件夹。"""
 
-    def __init__(self, client, site, root):
+    def __init__(self, client, site, root, kit):
+        self.kit = kit
         self.host, self.root, self.client = site, root, client
         client.headers["x-can"] = "writing:edit"
         self.admin = client
 
 
 @pytest.fixture
-def desk(client, site, tmp_path):
+def desk(client, site, kit, tmp_path):
     root = tmp_path / "site"
     (root / "content/posts").mkdir(parents=True)
     (root / "data").mkdir()
     for name, text in {"content/posts/建站公告.md": OPEN, "content/posts/锁.md": LOCKED, "data/links.yml": LINKS, "data/milestones.yml": STONES}.items():
         (root / name).write_bytes(text.encode())
     site.stored["writing_folder"] = str(root)
-    return Desk(client, site, root)
+    return Desk(client, site, root, kit)
 
 
 def test_images_go_with_the_post(desk):

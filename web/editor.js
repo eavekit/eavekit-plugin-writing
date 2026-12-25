@@ -54,8 +54,18 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
       return at
     },
     async changes() { await keep(); return s.post.saved ? api.get(url(s.post, 'changes')) : null },
-    // got 是刚给人看过的那份改动：只发布看过的这一版
-    async publish(got) {
+    // 以前的样子，新的在前；挑一份换回来，换之前的也会留着
+    history: async () => (await api.get(url(s.post, 'history'))).items,
+    async restore(id) {
+      const post = s.post
+      await keep()
+      const { meta, body } = await api.get(url(post, `history/${id}`))
+      if (post !== s.post) return
+      Object.assign(post, { meta, body, dirty: true }); s.turn++
+      await keep()
+    },
+    // got 是刚给人看过的那份改动：只发布看过的这一版。at 是定好什么时候发，毫秒，不给就是马上
+    async publish(got, at) {
       const post = s.post
       let { rev } = got
       if (got.stale) {
@@ -63,9 +73,9 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
         post.base = now
         rev = post.rev = (await api.post(url(post, 'draft'), { base: now, rev, meta: post.meta, body: post.body })).rev
       }
-      const { queued } = await api.post(url(post, 'publish'), { rev })
+      const { queued } = await api.post(url(post, 'publish'), at ? { rev, at } : { rev })
       show(await read(post.id))
-      if (queued) s.post.note = '排队发布了'
+      if (queued) s.post.note = at ? '定好时间了' : '排队发布了'
       return queued
     }
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createData, createEditor, createPosts, wrap, writingPlugin } from './index.js'
+import { createData, createEditor, createImages, createPosts, wrap, writingPlugin } from './index.js'
 
 const meta = { title: '甲' }
 const post = more => ({ id: 'a', live: { meta, body: '旧' }, draft: null, base: 'v1', now: 'v1', rev: 0, images: [], ...more })
@@ -39,6 +39,31 @@ test('编辑器：别的窗口先存过，问留哪份，坚持就用新的 rev 
   taken = false
   await ed.insist()
   assert.deepEqual(sent, [4, 5])
+})
+
+test('编辑器：翻回以前的，定时发布', async () => {
+  const sent = []
+  const api = {
+    get: async path => path.endsWith('/history') ? { items: [{ id: 3 }] } : path.endsWith('/history/3') ? { meta, body: '以前的' } : post(),
+    post: async (path, body) => { sent.push([path, body.body || body.at]); return { rev: 1, queued: true } }
+  }
+  const ed = createEditor({ api }, { clock: () => '', failed: assert.fail, clash: assert.fail })
+  await ed.open('a')
+  assert.equal((await ed.history())[0].id, 3)
+  await ed.restore(3)
+  await ed.publish({ rev: 1 }, 99)
+  assert.deepEqual(sent, [['/admin/posts/a/draft', '以前的'], ['/admin/posts/a/publish', 99]])
+  assert.equal(ed.s.post.note, '定好时间了')
+})
+
+test('图片：挑出没人用的，删和换都带上看到的版本', async () => {
+  const sent = [], items = [{ path: 'public/甲 1.png', version: 'v', used: [] }, { path: 'b', version: 'w', used: [{ id: 'a' }] }]
+  const api = { get: async () => ({ items, total: 9 }), post: async (...x) => { sent.push(x); return { queued: true } } }
+  const images = createImages({ api })
+  await images.load()
+  assert.equal(await images.remove(images.unused()), true)
+  await images.replace(items[0], 'blob')
+  assert.deepEqual(sent, [['/admin/images/remove', { items: [{ path: 'public/甲 1.png', version: 'v' }] }], [`/admin/images/replace?path=${encodeURIComponent('public/甲').replace('%20', '+')}+1.png&version=v`, 'blob']])
 })
 
 test('资料：只发改过的那几种', async () => {

@@ -92,3 +92,15 @@ def test_two_saves_at_once_do_not_both_win(site, tmp_path):
     [t.start() for t in crowd]
     [t.join() for t in crowd]
     assert sorted(said) == ["存上"] + ["改过了"] * 7
+
+
+def test_timed_needs_a_newer_publisher(desk):
+    edit(desk, "8956865", body="定时")
+    rev = desk.admin.get("/admin/posts/8956865").json()["rev"]
+    send = lambda: desk.admin.post("/admin/posts/8956865/publish", json={"rev": rev, "at": 4_102_444_800_000})
+    assert send().status_code == 422 and desk.admin.get("/admin/images").status_code == 422  # 旧的发布插件
+    desk.shelf.timed, old = True, desk.shelf.write
+    desk.shelf.write = lambda *a, at=None: (old(*a), desk.shelf.sent.append(at))
+    assert send().status_code == 200
+    assert desk.shelf.sent[1] == 4_102_444_800_000
+    assert "updated: 2100-01-01 08:00:00" in next(iter(desk.shelf.sent[0][0].values())).decode()

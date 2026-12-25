@@ -1,6 +1,6 @@
 // 文章列表：取、搜、丢草稿
 export const createPosts = ({ api }, { reactive = x => x } = {}) => {
-  const s = reactive({ all: null, found: null, words: '', tab: 'all' })
+  const s = reactive({ pages: null, all: null, found: null, words: '', tab: 'all' })
   let timer
   const load = async () => { s.all = (await api.get('/admin/posts')).items }
   const search = async () => {
@@ -9,6 +9,7 @@ export const createPosts = ({ api }, { reactive = x => x } = {}) => {
   }
   return {
     s, load,
+    async loadPages() { s.pages = (await api.get('/admin/pages')).items }, // 单页，编号拿去给编辑器打开
     once: () => s.all || load(),
     async drop(id) { await api.post(`/admin/posts/${encodeURIComponent(id)}/discard`, {}); await load() },
     forget() { s.all = null },

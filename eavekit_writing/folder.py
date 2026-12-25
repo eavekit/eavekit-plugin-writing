@@ -28,13 +28,24 @@ class FolderStore:
         file = self._at(path)
         return file.read_bytes() if file.is_file() else None
 
-    def write(self, db: Session, files: dict[str, bytes], expect: dict[str, str], message: str, post: str = "") -> None:
+    def listing(self, db: Session, folder: str) -> dict[str, dict]:
+        out = {}
+        for file in sorted(self._at(folder).rglob("*")):
+            if file.is_file() and file.resolve().is_relative_to(self.root):
+                content = file.read_bytes()
+                out[file.relative_to(self.root).as_posix()] = {"size": len(content), "version": version(content), "waiting": False}
+        return out
+
+    def write(self, db: Session, files: dict[str, bytes | None], expect: dict[str, str], message: str, post: str = "") -> None:
         with self._lock:
             for path, old in expect.items():
                 if version(self.read(db, path)) != old:
                     raise Changed
             for path, content in files.items():
-                self._put(self._at(path), content)
+                if content is None:
+                    self._at(path).unlink(missing_ok=True)
+                else:
+                    self._put(self._at(path), content)
 
     @staticmethod
     def _put(file: Path, content: bytes) -> None:

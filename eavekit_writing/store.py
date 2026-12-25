@@ -1,7 +1,9 @@
 import time
 
-from sqlalchemy import BigInteger, ForeignKey, LargeBinary, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+Number = BigInteger().with_variant(Integer, "sqlite")  # SQLite 只有 INTEGER 会自己编号
 
 
 def now_ms() -> int:
@@ -20,6 +22,15 @@ class Draft(Base):
     base: Mapped[str] = mapped_column(String(16))  # 从仓库里哪一版改起，新文章为空
     rev: Mapped[int]
     updated: Mapped[int] = mapped_column(default=now_ms)
+
+
+class History(Base):
+    """草稿以前的样子，内容加密，草稿没了就跟着删"""
+    __tablename__ = "writing_history"
+    id: Mapped[int] = mapped_column(Number, primary_key=True, autoincrement=True)
+    post_id: Mapped[str] = mapped_column(ForeignKey("writing_drafts.id", ondelete="CASCADE"), index=True)
+    sealed: Mapped[str] = mapped_column(Text)
+    at: Mapped[int]  # 那一版是什么时候存的
 
 
 class DraftImage(Base):

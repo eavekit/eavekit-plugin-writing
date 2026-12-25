@@ -2,29 +2,115 @@
 
 # 写作
 
-屋檐 EaveKit 的一个插件。做什么、怎么装、有哪些设置，都在 [eavekit_writing/README.md](eavekit_writing/README.md)。
+在后台写文章，一停手草稿就存好了。文章的正本一直是网站里的 Markdown，点发布才写过去。
 
-## 开发
+## 做什么
+
+- 草稿自动存，加密。两个窗口同时改不会互相盖掉，隔十分钟留一份以前的，能翻回去。
+- 发布前能看改了哪几行。只动改过的那几行，注释、引号、次序都不变。别处改过同一篇会拦下来。
+- 文章能先藏起来，也能定好什么时候发。
+- 关于、更新记录这些单页，和友链、时间线、项目也能改。
+- 图片列出多大、谁在用。没人用的能删，换图网址不变。
+- 新图片先压缩，拍摄位置也就去掉了。带密码的文章只按标题搜，密码不往外给。
+
+不做的：多人协作、删文章、新建和删除单页、排版预览。
+
+## 安装和开关
 
 ```bash
-pip install vendor/*.whl   # 先装这里的，免得装到外面同名的包
-pip install -e '.[dev]'
+pip install vendor/*.whl
+```
+
+```python
+kit = Kit(Site(), [Writing()])
+```
+
+1. 说好文章放在哪，二选一：装上发布插件，提交到 GitHub；或者填 `writing_folder`，直接写服务器上的文件夹。都没有时接口回 503。
+2. 网站的文件夹和默认的不一样，改 `writing_posts`、`writing_pages`、`writing_images`、`writing_data`。
+
+要协议 0.1，SQLite 或 PostgreSQL 都行。
+
+资料自带友链、时间线、项目三种，字段在 `api.py`。网站的字段不一样，就传自己的，会换掉自带的：
+
+```python
+Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 模型)
+```
+
+不要它：从清单里去掉，重启。网站不受影响。
+
+## 依赖
+
+- 必须有的：能力 `vault`，由站点或别的插件提供。`seal(用途, 文字)` 封起来，`open(用途, 密文)` 打开，打不开抛 `ValueError`。用途是 `writing.draft`。
+- 有就用的：能力 `content`，发布插件就提供它，写法在 `files.py` 开头。没有就直接写 `writing_folder`。它没有 `listing` 时管不了图片，没有 `timed` 时不能定时，别的照常。
+- 听的事件：`publish.returned(db, 文章, {位置: (内容, 改之前的版本)})`，排着队的不发了，放回草稿。
+
+## 设置
+
+| 键 | 名字 | 默认 | 说明 |
+|---|---|---|---|
+| `writing_folder` | 网站文件夹 | 空 | 装了发布插件就不用填 |
+| `writing_posts` | 文章在哪 | `content/posts` | |
+| `writing_pages` | 单页在哪 | `content/pages` | 关于、更新记录这些 |
+| `writing_images` | 文章图片的网址 | `assets/image/posts` | 文件放在 `public/` 下面同样的位置 |
+| `writing_data` | 资料在哪 | `data` | 友链、时间线、项目的 `.yml` 文件 |
+| `writing_hours` | 时区 | 8 | 比世界时早几小时，写日期用 |
+
+## 权限
+
+| 键 | 能做什么 | 建议给谁 |
+|---|---|---|
+| `writing:edit` | 写文章和改资料 | 站长 |
+
+## 接口
+
+| 接口 | 谁能调 | 做什么 |
+|---|---|---|
+| `GET /admin/posts` | `writing:edit` | 文章和草稿列表，能搜标题和正文 |
+| `POST /admin/posts` | `writing:edit` | 新建一篇草稿 |
+| `GET /admin/posts/{pid}` | `writing:edit` | 打开一篇：已发布的内容和草稿 |
+| `POST /admin/posts/{pid}/draft` | `writing:edit` | 保存草稿，别的窗口先存过就回 409 |
+| `POST /admin/posts/{pid}/discard` | `writing:edit` | 放弃草稿 |
+| `POST /admin/posts/{pid}/images` | `writing:edit` | 给草稿加一张图 |
+| `GET /admin/posts/{pid}/images/{name}` | `writing:edit` | 看草稿里的图 |
+| `GET /admin/posts/{pid}/changes` | `writing:edit` | 发布前看改了哪几行 |
+| `POST /admin/posts/{pid}/publish` | `writing:edit` | 发布看过的这一版，带 `at` 就定时，毫秒 |
+| `GET /admin/posts/{pid}/history` | `writing:edit` | 这篇草稿以前的样子 |
+| `GET /admin/posts/{pid}/history/{hid}` | `writing:edit` | 看以前的一份，要恢复就把它再存一次草稿 |
+| `GET /admin/pages` | `writing:edit` | 单页列表，编号是 `page:文件名`，拿它去用上面文章的接口 |
+| `GET /admin/images` | `writing:edit` | 文章里的图片，多大，谁在用 |
+| `POST /admin/images/remove` | `writing:edit` | 删掉没人用的图，一次最多 100 张 |
+| `POST /admin/images/replace` | `writing:edit` | 换一张图，格式要一样，网址不变 |
+| `GET /admin/data/{name}` | `writing:edit` | 读一份资料 |
+| `POST /admin/data/{name}` | `writing:edit` | 写一份资料，带 `check=1` 只看改动 |
+
+## 数据表
+
+| 表 | 存什么 | 有没有个人信息 |
+|---|---|---|
+| `writing_drafts` | 草稿 | 只有站长写的文章，加密 |
+| `writing_history` | 草稿以前的样子，草稿没了就跟着删 | 只有站长写的文章，加密 |
+| `writing_images` | 草稿里新加的图片 | 有，站长上传的图，没有加密 |
+
+## 停用和移除
+
+草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
+
+## 升级记录
+
+### 0.2.0
+
+多了草稿历史、隐藏、定时、单页和图片管理。文章多的时候打开和搜索快了很多。多一张表 `writing_history`，由 `kit.prepare()` 自己建。定时和图片管理要发布插件 0.2.0 以上。能直接退回 0.1.0，带着“隐藏”的草稿和单页的草稿先发布或者放弃。
+
+### 0.1.0
+
+第一版，没有升级步骤。原来就有这两张表的站点直接接着用，`vault` 的钥匙没换就能读出草稿。
+
+## 动手改
+
+```bash
+pip install vendor/*.whl
+pip install --find-links vendor -e '.[dev]'
 pytest && (cd web && node --test)
 ```
 
-换成 PostgreSQL 测，会清空那个库的 `public`，只能指向空库：
-
-```bash
-EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest
-```
-
-框架的安装包在 `vendor/`，换新版就换掉这个文件，再改 `pyproject.toml` 里的版本。
-
-## 发版
-
-1. 改四处版本：`pyproject.toml`、插件类里的 `version`、`web/package.json`、说明里的升级记录。测试会核对。
-2. 合并以后打标签：`git tag v0.1.0 && git push origin v0.1.0`。
-3. 自动检查会打包并发到这个仓库的 Releases，里面有后端、前端两个安装包和哈希。
-4. 站点把安装包放进自己的 `vendor/`，写死版本和哈希。
-
-自动检查用的是框架仓库里公用的那一份，不要在这里另写。
+[怎么测](https://github.com/eavekit/eavekit/blob/main/docs/test-a-plugin.md) · [怎么发版](https://github.com/eavekit/eavekit/blob/main/docs/release.md)

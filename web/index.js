@@ -1,6 +1,7 @@
 // 写作的前端：只有逻辑，页面由站点写。用 Vue 的站点把 reactive 传进来，s 变了页面就跟着变
 export { createData, FILES } from './data.js'
 export { createEditor } from './editor.js'
+export { createImages, redraw } from './images.js'
 export { createPosts } from './posts.js'
 export { insert, shrink, TOOLS, wrap } from './typing.js'
 

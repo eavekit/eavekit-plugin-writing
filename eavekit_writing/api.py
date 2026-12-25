@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from sqlalchemy.orm import Session
 
 from .files import Missing
+from .pictures import Pictures
 from .service import Desk
 
 
@@ -22,6 +23,12 @@ class Meta(Strict):
     categories: list[Short] = Field([], max_length=10)
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     project: Short = ""
+    hidden: bool | None = None  # 真的话网站上看不到，不写就不动
+
+
+class PageMeta(Strict):
+    title: Short
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
 
 class Title(Strict):
@@ -31,7 +38,7 @@ class Title(Strict):
 class DraftIn(Strict):
     base: str = Field(max_length=16)
     rev: int = Field(ge=0)
-    meta: Meta
+    meta: Meta | PageMeta
     body: str = Field(max_length=500_000)
 
 
@@ -76,8 +83,18 @@ class Project(Strict):
 DATA = {"links": ("友链", Link), "milestones": ("时间线", Milestone), "projects": ("项目", Project)}
 
 
-class Rev(Strict):
+class PublishIn(Strict):
     rev: int
+    at: int | None = None  # 定好什么时候发，毫秒
+
+
+class Seen(Strict):
+    path: str = Field(max_length=500)
+    version: str = Field(max_length=16)
+
+
+class Gone(Strict):
+    items: list[Seen] = Field(min_length=1, max_length=100)
 
 
 class DataIn(Strict):
@@ -89,6 +106,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     api = APIRouter()
     Db = Annotated[Session, host.db()]
     Me = Annotated[Any, host.user("writing:edit")]
+    pictures = Pictures(desk, data)
 
     @api.get("/admin/posts")
     def posts(me: Me, db: Db, q: str = Query("", max_length=100)):
@@ -111,7 +129,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     @api.post("/admin/posts/{pid}/draft")
     def keep_draft(pid: str, body: DraftIn, me: Me, db: Db):
         """保存草稿。别的窗口先存过就回 409"""
-        rev = desk.save(db, pid, body.base, body.rev, body.meta.model_dump(), body.body)
+        rev = desk.save(db, pid, body.base, body.rev, body.meta.model_dump(exclude_none=True), body.body)
         db.commit()
         return {"rev": rev}
 
@@ -135,18 +153,54 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
         """看草稿里的图"""
         return Response(desk.image(db, pid, name), media_type=f"image/{name.rsplit('.', 1)[-1]}")
 
+    @api.get("/admin/posts/{pid}/history")
+    def history(pid: str, me: Me, db: Db):
+        """这篇草稿以前的样子，最多 20 份"""
+        return {"items": desk.history(db, pid)}
+
+    @api.get("/admin/posts/{pid}/history/{hid}")
+    def one_version(pid: str, hid: int, me: Me, db: Db):
+        """看以前的一份，要恢复就把它再存一次"""
+        return desk.once(db, pid, hid)
+
     @api.get("/admin/posts/{pid}/changes")
     def changes(pid: str, me: Me, db: Db):
         """发布前看改了哪几行"""
         return desk.changes(db, pid)
 
     @api.post("/admin/posts/{pid}/publish")
-    def publish(pid: str, body: Rev, me: Me, db: Db):
-        """发布看过的这一版"""
-        path = desk.publish(db, pid, body.rev)
+    def publish(pid: str, body: PublishIn, me: Me, db: Db):
+        """发布看过的这一版，能定时"""
+        path = desk.publish(db, pid, body.rev, body.at)
         host.audit(db, me, "post.publish", pid)
         db.commit()
         return {"path": path, "queued": desk.store.queued}
+
+    @api.get("/admin/pages")
+    def pages(me: Me, db: Db):
+        """单页列表。打开、存草稿、发布和文章用同样的接口"""
+        return {"items": desk.pages(db)}
+
+    @api.get("/admin/images")
+    def images(me: Me, db: Db):
+        """文章里的图片，多大，谁在用"""
+        return pictures.all(db)
+
+    @api.post("/admin/images/remove")
+    def remove_images(body: Gone, me: Me, db: Db):
+        """删掉没人用的图"""
+        pictures.remove(db, {x.path: x.version for x in body.items})
+        host.audit(db, me, "image.remove", detail=str(len(body.items)))
+        db.commit()
+        return {"queued": desk.store.queued}
+
+    @api.post("/admin/images/replace")
+    async def replace_image(path: Annotated[str, Query(max_length=500)], version: Annotated[str, Query(max_length=16)], request: Request, me: Me, db: Db):
+        """换一张图，网址不变。请求体就是图片"""
+        pictures.replace(db, path, version, await request.body())
+        host.audit(db, me, "image.replace", path[:200])
+        db.commit()
+        return {"queued": desk.store.queued}
 
     @api.get("/admin/data/{name}")
     def read_data(name: str, me: Me, db: Db):
