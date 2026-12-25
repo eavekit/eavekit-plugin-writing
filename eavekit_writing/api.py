@@ -32,6 +32,16 @@ class Meta(Strict):
 class PageMeta(Strict):
     title: Short
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    type: Short | None = None  # 原样带回来的，不听它
+    hidden: bool | None = None  # 停用，只有特殊类型的能
+    fields: dict[Annotated[str, StringConstraints(max_length=40)], bool | int | Annotated[str, StringConstraints(max_length=20_000)]
+                 | Annotated[list[Annotated[str, StringConstraints(max_length=2000)]], Field(max_length=100)] | None] | None = Field(None, max_length=30)
+
+
+class PageIn(Strict):
+    type: Short
+    title: Annotated[Short, StringConstraints(min_length=1)]
+    name: Annotated[str, StringConstraints(max_length=60)]
 
 
 class Title(Strict):
@@ -136,7 +146,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     api = APIRouter()
     Db = Annotated[Session, host.db()]
     Me = Annotated[Any, host.user("writing:edit")]
-    pictures, forms = Pictures(desk, data), Forms(desk, data)
+    pictures, forms = Pictures(desk, data), Forms(desk)
 
     @api.get("/admin/posts")
     def posts(me: Me, db: Db, q: str = Query("", max_length=100)):
@@ -208,8 +218,16 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
 
     @api.get("/admin/pages")
     def pages(me: Me, db: Db):
-        """单页列表。打开、存草稿、发布和文章用同样的接口"""
-        return {"items": desk.pages(db)}
+        """单页列表，和有哪几种特殊类型。打开、存草稿、发布和文章用同样的接口"""
+        return desk.pages(db)
+
+    @api.post("/admin/pages", status_code=201)
+    def new_page(body: PageIn, me: Me, db: Db):
+        """新建一页特殊类型的，先是草稿"""
+        pid = desk.new_page(db, body.type, body.title, body.name)
+        host.audit(db, me, "page.new", pid)
+        db.commit()
+        return desk.open(db, pid)
 
     @api.get("/admin/images")
     def images(me: Me, db: Db):

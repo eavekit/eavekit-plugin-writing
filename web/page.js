@@ -18,8 +18,9 @@ export const createPage = host => {
   const area = () => document.querySelector('[data-plugin="writing"] .body')
 
   /* 列表 */
+  const off = p => p.hidden && p.type && '停用'
   const state = p => p.unread ? '读不出来' : p.broken ? '草稿解不开' : !p.published ? '草稿' : p.edited ? '有改动' : p.locked ? '加密' : ''
-  const mark = p => [p.sticky && '置顶', state(p)].filter(Boolean).join('，')
+  const mark = p => [p.sticky && '置顶', off(p), state(p)].filter(Boolean).join('，')
   const show = k => { const { meta } = editor.s.post; Object.assign(k.s, { clash: false, review: null, history: null, at: '', cats: meta.categories?.join(' / ') ?? '', tags: meta.tags?.join('，') ?? '' }) }
   const open = (k, id) => async () => { await editor.open(id); show(k) }
   const item = (k, p) => k.row(p.id, p.title || '没有标题', [[p.date?.slice(0, 10), p.categories?.join(' / ')].filter(Boolean).join('　'), mark(p), p.unread], p.unread ? [] : p.broken
@@ -34,16 +35,45 @@ export const createPage = host => {
     ]
   }
 
+  /* 单页，和网站自己说有哪几种的特殊类型 */
+  const born = k => e => {
+    e.preventDefault()
+    const { type, title, name } = k.s.fresh
+    k.run(async () => { await editor.createPage({ type, title: title.trim(), name: name.trim() }); k.s.fresh = null; show(k) })
+  }
+  const newPage = k => {
+    const { fresh } = k.s, type = posts.s.types.find(t => t.type === fresh.type), set = key => e => { fresh[key] = e.target.value }
+    return h('form', { class: 'sheet', onSubmit: born(k) }, [
+      h('h3', `新建${type.name}`), type.help && h('p', type.help),
+      k.field('标题', { value: fresh.title, required: true, maxlength: 200, onInput: set('title') }),
+      k.field('文件名，用在网址里，定了不能改', { value: fresh.name, required: true, maxlength: 60, pattern: '[a-z0-9]+(-[a-z0-9]+)*', title: '小写字母、数字和横线', autocapitalize: 'none', spellcheck: false, onInput: set('name') }),
+      h('div', { class: 'acts' }, [h('button', { class: 'main', disabled: k.s.busy }, '新建'), k.button('取消', () => { k.s.fresh = null })])
+    ])
+  }
+  const papers = k => {
+    if (k.s.fresh) return newPage(k)
+    const groups = posts.groups()
+    return [
+      posts.s.typesUnread && h('p', { class: 'bad' }, posts.s.typesUnread),
+      ...groups.map(g => (g.type || g.pages.length > 0) && h('section', { key: g.type, class: 'group', 'aria-label': g.name || '单页' }, [
+        g.type && h('div', { class: 'acts' }, [h('h3', g.name), k.button(`新建${g.name}`, () => { k.s.fresh = { type: g.type, title: '', name: '' } })]),
+        g.pages.length ? h('ul', g.pages.map(p => item(k, { published: true, ...p }))) : k.none('还没有')])),
+      !groups.some(g => g.type || g.pages.length) && k.none('没有单页，看看设置里“单页在哪”对不对')
+    ]
+  }
+
   /* 编辑 */
   const close = async () => { await editor.keep(); editor.s.post = null; await load(it) }
   const publish = (k, got, at) => async () => {
     const { title } = editor.s.post.meta, queued = await editor.publish(got, at)
     show(k)
-    k.say(at ? `${title} 定在 ${stamp(at)} 发` : queued ? `${title} 排队发布了` : `${title} 发布了`)
+    const name = title || '这一页'
+    k.say(at ? `${name} 定在 ${stamp(at)} 发` : queued ? `${name} 排队发布了` : `${name} 发布了`)
   }
   const review = k => async () => {
     const { meta, body } = editor.s.post
-    if (!meta.title.trim() || !body.trim()) throw new Error(meta.title.trim() ? '还没写正文' : '还没写标题')
+    const named = meta.title.trim() || editor.s.post.live?.meta.title === '' // 单页原来就没标题的不逼着写
+    if (!named || !body.trim()) throw new Error(named ? '还没写正文' : '还没写标题')
     const got = await editor.changes()
     if (got) k.s.review = got; else k.say('没有改动')
   }
@@ -56,6 +86,12 @@ export const createPage = host => {
       k.say(`图片从 ${size(file.size)} 压到 ${size(blob.size)}，拍摄位置去掉了`)
     })
   }
+  // 页面里的图和正文的图一样，先挂在草稿上
+  const drawn = {}, paper = { src: v => drawn[v] ?? '', take: async file => {
+    const blob = await shrink(file).catch(() => { throw new Error('这张图打不开，换成 JPG 或 PNG 试试') }), src = await editor.addImage(blob)
+    if (src) drawn[src] = URL.createObjectURL(blob)
+    return src
+  } }
   const desk = k => {
     const { post } = editor.s, { meta } = post, { s } = k, typed = set => e => { set(e.target.value); s.review = null; editor.touch() }
     const text = (name, value, set, more) => k.field(name, { value, onInput: typed(set), ...more }), fresh = !post.live
@@ -71,7 +107,11 @@ export const createPage = host => {
       s.history && h('section', { class: 'sheet' }, [s.history.length ? h('ul', s.history.map(x => k.row(x.id, stamp(x.at), x.title, k.act('换回这份', async () => { await editor.restore(x.id); show(k); k.say('换回来了，刚才那份也留着') })))) : k.none('还没有以前的样子'), k.button('收起', () => { s.history = null })]),
       text('标题', meta.title, v => { meta.title = v }, { maxlength: 200 }),
       'sticky' in meta && h('label', [h('input', { type: 'checkbox', checked: meta.sticky, onChange: e => { meta.sticky = e.target.checked; s.review = null; editor.touch() } }), '置顶']),
-      h('details', [h('summary', '日期、分类、标签、摘要'),
+      meta.type && h('label', [h('input', { type: 'checkbox', checked: !!meta.hidden, onChange: e => { meta.hidden = e.target.checked; s.review = null; editor.touch() } }), '停用，网站上先不放这一页']),
+      !meta.date && text('简介', meta.description ?? '', v => { meta.description = v }, { maxlength: 500 }),
+      post.type?.fields.length > 0 && meta.fields && h('section', { class: 'sheet', 'aria-label': post.type.name }, [h('h3', post.type.name), post.type.help && h('p', post.type.help),
+        ...post.type.fields.map(f => say(k, paper, f, meta.fields[f.key], v => { if (post !== editor.s.post) return; post.meta.fields[f.key] = v; s.review = null; editor.touch() }))]),
+      meta.date && h('details', [h('summary', '日期、分类、标签、摘要'),
         meta.date && text('日期', `${meta.date.slice(0, 10)}T${(meta.date.slice(11) || '08:00').slice(0, 5)}`, v => { if (v) meta.date = `${v.replace('T', ' ')}:00` }, { type: 'datetime-local' }),
         meta.categories && text('分类，用 / 隔开', s.cats, v => { s.cats = v; meta.categories = cut(v, '/') }),
         meta.tags && text('标签，用逗号隔开', s.tags, v => { s.tags = v; meta.tags = cut(v, /[,，、]/) }),
@@ -119,39 +159,43 @@ export const createPage = host => {
         index >= 0 && k.button('删掉这条', () => { const was = nameOf(data.s.files[kind].items[index]), undo = data.change(kind, items => items.splice(index, 1)); k.s.form = null; k.say(`删了${was}，还没发布`, undo) })])
     ])
   }
+  const mine = () => Object.entries(FILES).filter(([key]) => data.s.files[key] && !forms.s.items.some(x => x.name === key)) // 网站自己放了表单的，用那一栏改
   const facts = k => {
     const { s } = data, edit = i => { k.s.form = { kind: s.tab, index: i, now: { ...i < 0 ? START[s.tab] : s.files[s.tab].items[i] } } }
+    const own = mine()
+    if (own.length && !own.some(([key]) => key === s.tab)) s.tab = own[0][0]
     if (k.s.form) return form(k)
     if (k.s.parts) return check(k, '资料', data)
     return [
-      k.tabs(s.tab, Object.entries(FILES).filter(([key]) => s.files[key]), tab => { s.tab = tab }),
-      s.files[s.tab] ? [
+      k.tabs(s.tab, own, tab => { s.tab = tab }),
+      own.length ? [
         h('div', { class: 'acts' }, [k.button('加一条', () => edit(-1)), ...ready(k, '资料', data)]),
         h('ul', s.files[s.tab].items.map((x, i) => k.row(i, nameOf(x), [x.date ?? x.since, x.tagline ?? x.text ?? x.prize].filter(Boolean).map(String), k.button('改', () => edit(i)))))
-      ] : k.none('网站里没有这几份资料')
+      ] : k.none(forms.s.items.length ? '网站的资料都有自己的一栏了' : '网站里没有这几份资料')
     ]
   }
 
   /* 网站自己说有哪些字段的表单：网站文字、赞助这些 */
-  const pick = (k, set) => e => {
+  const pick = (k, set, take = asPicture) => e => {
     const file = e.target.files[0]
     e.target.value = ''
-    if (file) k.run(async () => set(await asPicture(file)))
+    if (file) k.run(async () => { const got = await take(file); if (got) set(got) })
   }
   const say = (k, box, item, now, set, odd) => {
     const { kind } = item, type = e => set(e.target.value), name = item.must ? `${item.name}，要填` : item.name
     const notes = [item.help, odd && h('b', { class: 'bad' }, '网站里现在写的不合要求，在这里填一个换掉它')].filter(Boolean).map(t => h('small', t))
     if (kind === 'switch') return h('label', [h('input', { type: 'checkbox', checked: now ?? item.default === true, onChange: e => set(e.target.checked) }), name, notes])
     if (kind === 'image') return h('div', { class: 'pic' }, [h('small', name), now && (box.src(now) ? h('img', { src: box.src(now), alt: item.name }) : h('p', { class: 'none' }, '有图，这里读不到')),
-      h('div', { class: 'acts' }, [h('label', { class: 'file' }, [now ? '换一张' : '选一张', h('input', { type: 'file', accept: 'image/*', 'aria-label': item.name, disabled: k.s.busy, onChange: pick(k, set) })]), now && k.button('去掉', () => set(null))]), notes])
+      h('div', { class: 'acts' }, [h('label', { class: 'file' }, [now ? '换一张' : '选一张', h('input', { type: 'file', accept: 'image/*', 'aria-label': item.name, disabled: k.s.busy, onChange: pick(k, set, box.take) })]), now && k.button('去掉', () => set(null))]), notes])
     const hint = item.default == null ? '' : [item.default].flat().join('\n'), more = { value: now ?? '', placeholder: hint, onInput: type }
     return h('label', [h('span', kind === 'lines' ? `${name}，一行一句` : name),
       kind === 'long' ? h('textarea', { ...more, rows: 4, spellcheck: false })
         : kind === 'lines' ? h('textarea', { ...more, rows: 4, value: now?.join('\n') ?? '', onInput: e => set(e.target.value.split('\n')) })
           : kind === 'pick' ? h('select', { value: now ?? '', onChange: type }, ['', ...item.choices].map(v => h('option', { value: v }, v || (hint ? `不写，就是${hint}` : '不写'))))
-            : h('input', { ...more, ...kind === 'date' ? { type: 'date' } : { type: 'text' }, ...kind === 'color' && !hint ? { placeholder: '#6f86ea' } : {} }), notes])
+            : h('input', { ...more, ...kind === 'date' ? { type: 'date' } : { type: 'text' }, ...kind === 'number' ? { inputmode: 'numeric' } : {}, ...kind === 'when' && !hint ? { placeholder: '2026、2026-12 或 2026-12-25' } : {}, ...kind === 'color' && !hint ? { placeholder: '#6f86ea' } : {} }), notes])
   }
   const called = (item, row) => item.fields.filter(f => f.kind === 'line').map(f => row[f.key]).find(Boolean) || '没写名字'
+  const also = (item, row) => { const [, ...rest] = item.fields.filter(f => ['line', 'when', 'date', 'pick', 'number'].includes(f.kind) && row[f.key]).sort((a, b) => (b.kind === 'line') - (a.kind === 'line')); return rest.slice(0, 3).map(f => String(row[f.key])).join('　') }
   const rows = (k, box, item) => {
     const list = box.s.values[item.key], { form } = k.s, edit = (index, now) => { k.s.form = { key: item.key, index, now } }
     const change = (said, f) => () => { k.s.sent = false; k.say(said, box.change(item.key, f)) }
@@ -163,10 +207,11 @@ export const createPage = host => {
         h('div', { class: 'acts' }, [h('button', { class: 'main', disabled: k.s.busy }, '好'), k.button('取消', () => { k.s.form = null }), index >= 0 && k.button('删掉这条', () => { k.s.form = null; change(`删了${name}，还没发布`, l => l.splice(index, 1))() })])])
     }
     const move = (i, to) => change(`${called(item, list[i])}挪到第 ${to + 1} 个，还没发布`, l => l.splice(to, 0, ...l.splice(i, 1))), off = !!form
-    return [h('small', [item.name, item.help && `，${item.help}`]),
+    const told = [box.s.groups.every(g => g.group !== item.name) && item.name, item.help].filter(Boolean).join('，') // 标题已经是这个名字的，不再说一遍
+    return [told && h('small', told),
       list?.length ? h('ul', list.map((x, i) => h('li', { key: `${x.at ?? 'new'}-${i}` }, [
         ...item.fields.filter(f => f.kind === 'image' && box.src(x[f.key])).map(f => h('img', { src: box.src(x[f.key]), alt: `${called(item, x)}的${f.name}` })),
-        h('div', { class: 'what' }, [h('b', called(item, x)), ...item.fields.filter(f => f.kind === 'switch' && !(x[f.key] ?? f.default === true)).map(f => h('small', `没开“${f.name}”`))]),
+        h('div', { class: 'what' }, [h('b', called(item, x)), h('small', also(item, x)), ...item.fields.filter(f => f.kind === 'switch' && !(x[f.key] ?? f.default === true)).map(f => h('small', `没开“${f.name}”`))]),
         h('div', { class: 'acts' }, [k.button('↑', move(i, i - 1), { disabled: off || !i, 'aria-label': `${called(item, x)}往前挪` }), k.button('↓', move(i, i + 1), { disabled: off || i === list.length - 1, 'aria-label': `${called(item, x)}往后挪` }), k.button('改', () => edit(i, { ...x }), { disabled: off })])]))) : k.none('还没有'),
       h('div', { class: 'acts' }, k.button('加一条', () => edit(-1, {}), { disabled: off || (list?.length ?? 0) >= item.most }))]
   }
@@ -206,11 +251,11 @@ export const createPage = host => {
       h('ul', items.map(x => k.row(x.path, x.path.split('/').pop(), [size(x.size), x.used.length ? `${x.used.length} 处在用` : '没人用'], h('label', { class: 'file' }, ['换一张', h('input', { type: 'file', accept: 'image/*', disabled: k.s.busy, onChange: swap(k, x) })]))))
     ]
   }
-  const VIEW = { posts: list, pages: k => posts.s.pages.length ? h('ul', posts.s.pages.map(p => item(k, { published: true, ...p }))) : k.none('没有单页，看看设置里“单页在哪”对不对'), data: facts, images: gallery }
+  const VIEW = { posts: list, pages: papers, data: facts, images: gallery }
   return page('writing', '写作', {
-    state: { tab: 'posts', clash: false, review: null, history: null, at: '', cats: '', tags: '', form: null, parts: null, reread: false, sent: false }, load, leave: () => { editor.keep().catch(() => {}) },
+    state: { tab: 'posts', clash: false, review: null, history: null, at: '', cats: '', tags: '', form: null, fresh: null, parts: null, reread: false, sent: false }, load, leave: () => { editor.keep().catch(() => {}) },
     view: k => editor.s.post ? desk(k) : [
-      k.tabs(k.s.tab, [['posts', '文章'], ['pages', '单页'], ['data', '资料'], ...forms.s.items.map(x => [`form:${x.name}`, x.title]), ['images', '图片']], tab => k.run(async () => { await fetch(tab); Object.assign(k.s, { tab, form: null, parts: null, reread: false, sent: false }) })),
+      k.tabs(k.s.tab, [['posts', '文章'], ['pages', '单页'], ['data', '资料'], ...forms.s.items.map(x => [`form:${x.name}`, x.title]), ['images', '图片']], tab => k.run(async () => { await fetch(tab); Object.assign(k.s, { tab, form: null, fresh: null, parts: null, reread: false, sent: false }) })),
       VIEW[k.s.tab]?.(k) ?? sheet(k, forms.s.items.find(x => `form:${x.name}` === k.s.tab) ?? { name: k.s.tab.slice(5), title: '', unread: '网站里没有这份表单了' })
     ]
   })

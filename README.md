@@ -10,12 +10,13 @@
 - 发布前能看改了哪几行。只动改过的那几行，注释、引号、次序都不变。别处改过同一篇会拦下来。
 - 新加的内容里像有手机号、身份证号，发布前提醒一句，发不发还是你定。
 - 文章能先藏起来，也能定好什么时候发。
+- 特殊类型的页面，像项目介绍，能新建、停用，多出来的几项直接填。有哪几种由网站说。
 - 关于、更新记录这些单页，和友链、项目、奖项、时间线上的节点也能改。
 - 公告、赞助这些零碎内容也能改，能增删、排序、换图。有哪些能改由网站说。
 - 图片列出多大、谁在用。没人用的能删，换图网址不变。
 - 新图片先压缩，拍摄位置也就去掉了。带密码的文章只按标题搜，密码不往外给。
 
-不做的：多人协作、删文章、新建和删除单页、排版预览。
+不做的：多人协作、删文章和单页、排版预览。
 
 ## 安装和开关
 
@@ -65,9 +66,44 @@ groups:
           - { key: to, name: 到哪天止, kind: date, after: from }        # 不能早于那一项
 ```
 
-`kind` 有十种：`line` 一行字、`long` 多行字、`lines` 一行一句、`switch` 开关、`url`、`color`、`date`、`pick` 几选一（写 `choices`）、`image` 一张图、`list` 一组条目。
+`kind` 有十二种：`line` 一行字、`long` 多行字、`lines` 一行一句、`switch` 开关、`url`、`color`、`date`、`pick` 几选一（写 `choices`）、`image` 一张图、`number` 整数、`when` 写到年、月或日都行、`list` 一组条目。`number` 和只写年份的存成数字。
+
+想排在前面就写 `order: 1` 这样的数字，小的在前。整个文件就是一个列表的，不写 `groups`，写 `rows`：
+
+```yaml
+title: 奖项
+order: 2
+rows:
+  name: 奖项
+  most: 200
+  fields:
+    - { key: date, name: 日期, kind: when }
+    - { key: name, name: 比赛, kind: line, must: true }
+```
+
+友链、项目、奖项、节点也能这样自己说有哪些字段，放了 `links.form.yml` 这样的文件，就用它，不用自带的那一种。
+
 
 内容写在 `名字.yml`，一项一行，空着的不写。后台只写这一个文件和新换的图。图片放在图片文件夹的 `form/` 里，存成网址；换图时另起新名字，不会看到旧的，发布前新旧两张并排看。要看得到旧图，发布插件的 `publish_paths` 加上 `public/assets/image/posts/form/*`。改列表时只动改过的那条，紧挨在一条上面的注释跟着它走；写成 `[…]` 一整行的列表会重排成一条一行。列表里的字段不能叫 `at`，后台用它记原来排第几。网站要把这些当纯文字，自己转义。
+
+### 特殊类型的页面
+
+单页开头写着 `type`，后台就照那一种多出几项，还能停用（写一行 `draft: true`）。有哪几种写在 `writing_data` 里的 `types.yml`：
+
+```yaml
+- type: project                 # 小写字母开头
+  name: 项目介绍
+  help: 一个项目一页
+  fields:                       # 和表单的写法一样，不能有 list 和 careful
+    - { key: repo, name: 仓库, kind: url }
+    - { key: order, name: 排第几, kind: number }
+```
+
+- 后台按这里的次序分组，组里按 `order` 从小到大。
+- 能新建：选一种，写标题和文件名（小写字母、数字、横线）。不能删，不想要就停用。
+- 存草稿不拦，看改动和发布时才照这里查。这里没写的键原样留着。
+- `title`、`description`、`type`、`draft`、`updated`、`date`、`abbrlink`、`password` 不能当字段名。
+- 没有这个文件，或者页面没写 `type`，就只改标题、简介和正文。
 
 不要它：从清单里去掉，重启。网站不受影响。
 
@@ -119,7 +155,8 @@ groups:
 | `POST /admin/posts/{pid}/publish` | `writing:edit` | 发布看过的这一版，带 `at` 就定时，毫秒 |
 | `GET /admin/posts/{pid}/history` | `writing:edit` | 这篇草稿以前的样子 |
 | `GET /admin/posts/{pid}/history/{hid}` | `writing:edit` | 看以前的一份，要恢复就把它再存一次草稿 |
-| `GET /admin/pages` | `writing:edit` | 单页列表，编号是 `page:文件名`，拿它去用上面文章的接口 |
+| `GET /admin/pages` | `writing:edit` | 单页列表，和有哪几种特殊类型。编号是 `page:文件名`，拿它去用上面文章的接口 |
+| `POST /admin/pages` | `writing:edit` | 新建一页特殊类型的：`type`、`title`、`name` 文件名。先是草稿 |
 | `GET /admin/images` | `writing:edit` | 文章里的图片，多大，谁在用，哪几份没读到 |
 | `POST /admin/images/remove` | `writing:edit` | 删掉没人用的图，一次最多 100 张。有哪份内容没读到就先不让删 |
 | `POST /admin/images/replace` | `writing:edit` | 换一张图，格式要一样，网址不变 |
@@ -144,6 +181,15 @@ groups:
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.10
+
+- 特殊类型的页面：网站放一份 `types.yml`，单页就能多出几项，能新建、停用，按类型分组。没有标题的单页也能打开了。
+- 表单多了整数 `number`、写到年月日都行的 `when`，整个文件是一个列表的写 `rows`，用 `order` 排先后。网站放了 `links.form.yml` 这样的文件，就代替自带的那一种。
+- 没动过的多行文字，不再改它末尾的写法。
+- `GET /admin/pages` 多了 `types`、`unread`，每页多了 `type`、`order`、`hidden`、`published`。
+
+没有升级步骤。退回 0.2.9 前先发布或丢弃特殊类型页面的草稿，不然那几份草稿在旧版里存不了。
 
 ### 0.2.9
 

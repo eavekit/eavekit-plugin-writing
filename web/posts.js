@@ -1,6 +1,6 @@
 // 文章列表：取、搜、丢草稿
 export const createPosts = ({ api }, { reactive = x => x } = {}) => {
-  const s = reactive({ pages: null, all: null, found: null, words: '', tab: 'all' })
+  const s = reactive({ pages: null, types: [], typesUnread: '', all: null, found: null, words: '', tab: 'all' })
   let timer
   const load = async () => { s.all = (await api.get('/admin/posts')).items }
   const search = async () => {
@@ -9,7 +9,10 @@ export const createPosts = ({ api }, { reactive = x => x } = {}) => {
   }
   return {
     s, load,
-    async loadPages() { s.pages = (await api.get('/admin/pages')).items }, // 单页，编号拿去给编辑器打开
+    /** 单页，编号拿去给编辑器打开。types 是网站有哪几种特殊类型，typesUnread 是没读出来的原因 */
+    async loadPages() { const { items, types = [], unread = '' } = await api.get('/admin/pages'); Object.assign(s, { pages: items, types, typesUnread: unread }) },
+    /** 分好组的单页：普通的一组，再每种类型一组 */
+    groups: () => [{ type: '', name: '' }, ...s.types].map(t => ({ ...t, pages: (s.pages ?? []).filter(p => (p.type ?? '') === t.type) })),
     once: () => s.all || load(),
     async drop(id) { await api.post(`/admin/posts/${encodeURIComponent(id)}/discard`, {}); await load() },
     forget() { s.all = null },

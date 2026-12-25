@@ -1,6 +1,7 @@
 // 后台的表单：网站文字、赞助这些。有哪些字段由网站说，改动先留在这里，点发布才写
 const none = v => v == null || v === '' || Array.isArray(v) && !v.some(x => typeof x !== 'string' || x.trim())
-const flat = v => none(v) ? '' : JSON.stringify(Array.isArray(v) ? v.filter(x => typeof x !== 'string' || x.trim()) : v)
+const plain = (k, v) => typeof v === 'number' && k !== 'at' ? String(v) : v // 数字和年份，填的时候是文字
+const flat = v => none(v) ? '' : JSON.stringify(Array.isArray(v) ? v.filter(x => typeof x !== 'string' || x.trim()) : v, plain)
 const copy = v => JSON.parse(JSON.stringify(v))
 
 /** 一份表单。name 是网站仓库里 名字.form.yml 的名字 */

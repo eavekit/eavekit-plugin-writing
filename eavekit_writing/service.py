@@ -12,6 +12,7 @@ from eavekit import Refuse
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from . import kinds
 from .diff import diff
 from .files import Broken, Changed, Missing, Refused, version
 from .folder import FolderStore
@@ -42,13 +43,13 @@ def split(text: str) -> tuple[str, str]:
     return hit.group(1), text[hit.end():]
 
 
-def parse(text: str | None) -> tuple[dict, str]:
-    """一篇文章的信息和正文。读不出来的抛 Refused，原因可以直接给站长看。"""
+def parse(text: str | None, page: bool = False) -> tuple[dict, str]:
+    """一篇文章的信息和正文，单页可以没有标题。读不出来的抛 Refused，原因可以直接给站长看。"""
     if text is None:
         raise Refused("不是 UTF-8 编码")
     front, body = split(text)
     meta = load(front)
-    if not isinstance(meta, dict) or not (meta.get("title") or meta.get("abbrlink")):
+    if not isinstance(meta, dict) or not page and not (meta.get("title") or meta.get("abbrlink")):
         raise Refused("开头的信息里没有标题")
     return meta, body
 
@@ -56,7 +57,7 @@ def parse(text: str | None) -> tuple[dict, str]:
 def id_of(meta: dict) -> str:
     """和网站算短链接的办法一样：没写 abbrlink 就用标题的 crc32。"""
     given = meta.get("abbrlink")
-    return str(given) if given is not None else format(zlib.crc32(str(meta["title"]).encode()), "x")
+    return str(given) if given is not None else format(zlib.crc32(str(meta.get("title", "")).encode()), "x")
 
 
 def image_kind(content: bytes) -> str | None:
@@ -91,12 +92,6 @@ def shown(meta: dict, sticky: str = "") -> dict:
     return {"id": id_of(meta), "title": str(meta.get("title", "")), "date": tidy_date(meta.get("date")), "updated": tidy_date(meta.get("updated")),
             "description": str(meta.get("description") or ""), "project": str(meta.get("project") or ""), **listed,
             "locked": bool(meta.get("password")), "hidden": meta.get("draft") is True, "sticky": bool(sticky) and pinned(meta.get(sticky))}
-
-
-def editable(pid: str, meta: dict, sticky: str) -> dict:
-    """给编辑器的那几项。网站没有置顶的，就没有那一项。"""
-    seen = shown(meta, sticky)
-    return {k: seen[k] for k in (PAGE_KEYS if pid.startswith(PAGE) else (*EDITABLE, "hidden", *(["sticky"] if sticky else [])))}
 
 
 class Desk:
@@ -140,6 +135,31 @@ class Desk:
         folder = pid.replace(":", "-") if pid.startswith(PAGE) else pid
         return f"{self.set('images').strip('/')}/{folder}/{name}"
 
+    def types(self, db: Session) -> dict[str, kinds.Type]:
+        """网站有哪几种特殊类型的页面。"""
+        content = self.store.read(db, f"{self.set('data')}/{kinds.FILE}")
+        if content is not None and words(content) is None:
+            raise Refused(f"网站仓库里的 {kinds.FILE} 不是 UTF-8 编码")
+        return kinds.read(words(content))
+
+    def _kind(self, db: Session, pid: str, meta: dict) -> kinds.Type | None:
+        """这一页是哪一种，普通的单页和文章是 None。"""
+        return self.types(db).get(meta["type"]) if pid.startswith(PAGE) and isinstance(meta.get("type"), str) else None
+
+    @property
+    def _pictures(self) -> kinds.Pictures:
+        return kinds.Pictures(self.set("images"))
+
+    def _editable(self, db: Session, pid: str, meta: dict) -> dict:
+        """给编辑器的那几项。网站没有置顶的，就没有那一项；特殊类型的页面多出它那几项。"""
+        sticky, now = self.sticky, shown(meta, self.sticky)
+        if not pid.startswith(PAGE):
+            return {k: now[k] for k in (*EDITABLE, "hidden", *(["sticky"] if sticky else []))}
+        out = {k: now[k] for k in PAGE_KEYS}
+        if kind := self._kind(db, pid, meta):
+            out |= {"type": kind.type, "hidden": now["hidden"], "fields": kinds.seen(kind, meta, self._pictures)}
+        return out
+
     def _read(self, db: Session) -> tuple[dict[str, tuple[str, dict, str, str]], dict[str, str]]:
         """读得出来的文章，和读不出来的 {位置: 原因}。坏一篇不影响别的。"""
         out, bad, known = {}, {}, {}
@@ -170,24 +190,43 @@ class Desk:
             return None
         path = f"{self.set('pages')}/{name}.md"
         content = self.store.read(db, path)
-        return None if content is None else (path, *parse(words(content)), words(content))
+        return None if content is None else (path, *parse(words(content), True), words(content))
 
-    def pages(self, db: Session) -> list[dict]:
-        """单页：关于、更新记录这些。只改已有的。"""
-        drafts, out = {d.id: d for d in db.scalars(select(Draft).where(Draft.id.startswith(PAGE)))}, []
-        for path, content in self.store.all(db, self.set("pages")).items():
-            name = path.rsplit("/", 1)[1].removesuffix(".md")
-            row = {"id": PAGE + name, "title": name, "description": "", "updated": "", "edited": PAGE + name in drafts, "broken": False}
+    def pages(self, db: Session) -> dict:
+        """单页：关于、更新记录这些，和特殊类型的。先是普通的，再按类型一组一组来，组里按 order。"""
+        drafts, out, why = {d.id: d for d in db.scalars(select(Draft).where(Draft.id.startswith(PAGE)))}, [], ""
+        try:
+            types = self.types(db)
+        except Refused as e:
+            types, why = {}, e.why
+        files = {PAGE + path.rsplit("/", 1)[1].removesuffix(".md"): content for path, content in self.store.all(db, self.set("pages")).items()}
+        for pid in [*files, *(d for d in drafts if d not in files)]:
+            name = pid.removeprefix(PAGE)
+            row = {"id": pid, "title": name, "description": "", "updated": "", "type": "", "order": None, "hidden": False,
+                   "published": pid in files, "edited": pid in drafts, "broken": False}
             try:
-                row |= {k: v for k, v in shown(parse(words(content))[0]).items() if k in ("title", "description", "updated")}
+                if pid in files:
+                    meta = parse(words(files[pid]), True)[0]
+                    row |= {k: v for k, v in shown(meta).items() if k in ("description", "updated", "hidden") or k == "title" and v}
+                    row |= {"type": meta.get("type"), "order": meta.get("order")}
                 if row["edited"]:
-                    row |= self._draft(drafts[row["id"]])["meta"]
+                    kept = self._draft(drafts[pid])["meta"]
+                    row |= {k: v for k, v in kept.items() if k in ("title", "description", "type", "hidden") and v != ""}
+                    row["order"] = kept.get("fields", {}).get("order", row["order"])
             except Refused as e:
                 row["unread"] = e.why
             except Broken:
                 row["broken"] = True
+            row["type"] = row["type"] if isinstance(row["type"], str) and row["type"] in types else ""
             out.append(row)
-        return out
+
+        def place(row):
+            if not row["type"]:
+                return -1, 0, ""  # 普通的照原来的次序
+            order = row["order"]
+            return list(types).index(row["type"]), int(order) if re.fullmatch(r"-?\d{1,9}", str(order), re.ASCII) else 10**9, row["id"]
+
+        return {"items": sorted(out, key=place), "types": [t.model_dump() for t in types.values()], "unread": why}
 
     def _draft(self, row: Draft | History) -> dict:
         try:
@@ -196,9 +235,13 @@ class Desk:
             raise Broken from None
 
     def _full(self, pid: str, meta: dict, live: dict | None) -> dict:
-        """草稿里的信息。以前存的草稿没写置顶，照网站上现在的。"""
+        """草稿里的信息。以前存的草稿没有的那几项，照网站上现在的。"""
         rest = {k: v for k, v in meta.items() if k != "sticky"}
-        if pid.startswith(PAGE) or not self.sticky:
+        if pid.startswith(PAGE):
+            if "type" not in (live or {}):
+                return rest
+            return {**live, **rest, "type": live["type"], "fields": {**live["fields"], **rest.get("fields", {})}}
+        if not self.sticky:
             return rest
         return {**rest, "sticky": meta.get("sticky", bool(live and live["sticky"]))}
 
@@ -229,12 +272,14 @@ class Desk:
         found, row = self._found(db, pid), db.get(Draft, pid)
         if not found and not row:
             raise Missing
-        live = {"meta": editable(pid, found[1], self.sticky), "body": found[2]} if found else None
+        live = {"meta": self._editable(db, pid, found[1]), "body": found[2]} if found else None
         now = version(found[3].encode()) if found else ""
         kept = self._draft(row) if row else None
         if kept:
             kept["meta"] = self._full(pid, kept["meta"], live and live["meta"])
-        return {"id": pid, "locked": bool(found and found[1].get("password")), "live": live, "draft": kept, "base": row.base if row else now,
+        meta = (kept or live)["meta"]
+        kind = self._kind(db, pid, meta)
+        return {"id": pid, "type": kind and kind.model_dump(), "locked": bool(found and found[1].get("password")), "live": live, "draft": kept, "base": row.base if row else now,
                 "now": now, "rev": row.rev if row else 0, "stale": bool(row and row.base != now),
                 "images": list(db.scalars(select(DraftImage.name).where(DraftImage.post_id == pid)))}
 
@@ -244,6 +289,18 @@ class Desk:
             pass
         meta = {"title": title, "date": self.now(), "tags": [], "categories": [], "description": "", "project": ""}
         self._keep(db, None, pid, "", {"meta": meta, "body": ""})
+        return pid
+
+    def new_page(self, db: Session, kind: str, title: str, name: str) -> str:
+        """新建一页特殊类型的。文件名定了就不能改，网址要用它。"""
+        if kind not in self.types(db):
+            raise Refused("网站没有这种页面")
+        if not kinds.FILE_NAME.fullmatch(name):
+            raise Refused("文件名用小写字母、数字和横线，横线不放在头尾")
+        pid = PAGE + name
+        if self._hold(db, pid) or self.store.read(db, f"{self.set('pages')}/{name}.md") is not None:
+            raise Refused(f"已经有 {name} 这一页了，换个文件名")
+        self._keep(db, None, pid, "", {"meta": {"title": title, "description": "", "type": kind, "hidden": False, "fields": {}}, "body": ""})
         return pid
 
     def _keep(self, db: Session, row: Draft | None, pid: str, base: str, what: dict) -> Draft:
@@ -267,8 +324,12 @@ class Desk:
             raise Changed
         if pid.startswith(PAGE) == ("date" in meta):
             raise Refused("单页只有标题和简介，文章还要有日期")
-        if not row and not self._found(db, pid):
+        found = self._found(db, pid)
+        if not row and not found:
             raise Missing
+        if pid.startswith(PAGE):  # 是哪一种由网站和新建时定，不听交来的
+            kind = found[1].get("type") if found else self._draft(row)["meta"].get("type")
+            meta = {k: v for k, v in meta.items() if k != "type"} | ({"type": kind} if isinstance(kind, str) else {})
         old = (row.sealed, row.updated) if row else None
         fresh = self._keep(db, row, pid, base, {"meta": meta, "body": body})
         if old:
@@ -301,7 +362,7 @@ class Desk:
         if not row or row.post_id != pid:
             raise Missing
         kept, found = self._draft(row), self._found(db, pid)
-        return {**kept, "meta": self._full(pid, kept["meta"], found and shown(found[1], self.sticky)), "at": row.at}
+        return {**kept, "meta": self._full(pid, kept["meta"], found and self._editable(db, pid, found[1])), "at": row.at}
 
     def drop(self, db: Session, pid: str) -> None:
         row = self._hold(db, pid)
@@ -338,9 +399,11 @@ class Desk:
             raise Missing
         kept = self._draft(row)
         sticky, meta, body = self.sticky, kept["meta"], kept["body"].replace("\r\n", "\n")
-        if not meta["title"].strip() or not body.strip():
+        if not meta["title"].strip() and not (found and pid.startswith(PAGE) and not found[1].get("title")) or not body.strip():  # 单页原来就没标题的不逼着写
             raise Refused("标题和正文都要写")
-        body = body if body.endswith("\n") else body + "\n"
+        body, kind = body if body.endswith("\n") else body + "\n", self._kind(db, pid, found[1] if found else meta)
+        if "fields" in meta and not kind:
+            raise Refused(f"网站的 {kinds.FILE} 里没有这种页面了，先不能发布")
         if found:
             path, old, _, text = found
             before = shown(old, sticky)
@@ -351,9 +414,15 @@ class Desk:
                 changes[sticky] = meta["sticky"] or None
             if not pid.startswith(PAGE) or "updated" in old:  # 单页写着哪天改的才更新它。只写到日
                 changes["updated"] = self.now(at)[:10]
+            if kind:
+                changes |= kinds.changed(kind, old, meta.get("fields", {}), self._pictures)
             front = edit_map(split(text)[0], changes)
-        elif pid.startswith(PAGE):
+        elif pid.startswith(PAGE) and (row.base or not kind):
             raise Refused("网站里已经没有这一页了")
+        elif pid.startswith(PAGE):
+            path = f"{self.set('pages')}/{pid.removeprefix(PAGE)}.md"
+            front = edit_map("", {"title": meta["title"], "type": kind.type, "description": meta.get("description") or None,
+                                  **kinds.changed(kind, {}, meta.get("fields", {}), self._pictures), "draft": meta.get("hidden") or None})
         else:
             path = f"{self.set('posts')}/{file_name(meta['title'])}"
             if self.store.read(db, path) is not None:
@@ -391,7 +460,7 @@ class Desk:
         for content, base in files.values():
             if base is not None:
                 front, body = split(content.decode("utf-8"))
-                self._keep(db, None, pid, base, {"meta": editable(pid, load(front), self.sticky), "body": body})
+                self._keep(db, None, pid, base, {"meta": self._editable(db, pid, load(front)), "body": body})
         db.add_all(DraftImage(name=path.rsplit("/", 1)[1], post_id=pid, content=content) for path, (content, base) in files.items() if base is None)
 
     def _data(self, db: Session, name: str) -> tuple[str, str | None, str]:

@@ -37,6 +37,8 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
     touch() { s.post.dirty = true; s.post.note = '正在写'; later() },
     open: async id => show(await read(id)),
     async create() { show(await api.post('/admin/posts', { title: '没有标题' })).meta.title = '' },
+    /** 新建一页特殊类型的：{ type, title, name }，name 是文件名 */
+    createPage: async what => show(await api.post('/admin/pages', what)),
     async insist() { s.post.rev = (await read(s.post.id)).rev; await keep(); s.post.note = '已保存' },
     async discard() {
       const post = s.post

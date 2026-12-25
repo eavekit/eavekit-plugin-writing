@@ -52,4 +52,6 @@
 [data-plugin="writing"] .swap figure { margin: 0 }
 [data-plugin="writing"] .swap figcaption { margin-bottom: 4px; font-size: .875em; color: var(--quiet) }
 [data-plugin="writing"] .swap img { display: block; max-height: 360px }
+[data-plugin="writing"] .group + .group { margin-top: 28px }
+[data-plugin="writing"] .group h3 { flex: 1; margin: 0 }
 }

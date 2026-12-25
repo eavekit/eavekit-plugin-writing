@@ -74,10 +74,10 @@ def money(desk, monkeypatch):  # noqa: F811
 def test_which_forms(money):
     (money.root / "data/words.form.yml").write_text("- group: 公告\n  fields:\n    - { key: a, name: 甲, kind: line }\n", "utf-8")
     (money.root / "data/bad.form.yml").write_text("title: 坏的\ngroups:\n  - { group: 甲 }\n", "utf-8")
-    (money.root / "data/links.form.yml").write_text(FORM, "utf-8")  # 友链有自己的编辑页
+    (money.root / "data/links.form.yml").write_text(FORM.replace("title: 赞助", "title: 友链\norder: 1"), "utf-8")  # 有表单就能用，排在前面
     got = money.admin.get("/admin/forms").json()["items"]
-    assert [(x["name"], x["title"], bool(x["unread"])) for x in got] == [("words", "网站文字", False), ("bad", "bad", True), ("sponsor", "赞助", False)]
-    for name in ("links", "nope", "words.form", "..%2Fsite", "Sponsor"):
+    assert [(x["name"], x["title"], bool(x["unread"])) for x in got] == [("links", "友链", False), ("words", "网站文字", False), ("bad", "bad", True), ("sponsor", "赞助", False)]
+    for name in ("nope", "words.form", "..%2Fsite", "Sponsor"):
         assert money.admin.get(f"/admin/forms/{name}").status_code == 404
     assert money.admin.get(URL).json()["pictures"]["/assets/image/posts/form/ali.png"] == "data:image/png;base64," + base64.b64encode(OLD).decode()
 

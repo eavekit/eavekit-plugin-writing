@@ -41,7 +41,7 @@ def test_read_and_save(words):
     seen = words.put(1, notice_on=True).json()
     assert ["a", "notice_on: true"] in seen["lines"] and words.words() == WORDS  # 只看不写
     assert words.put(notice_on=True, console="  /\\\n /  \\\n", hints=["一", " ", "二"], notice_from="2026-12-25").json()["queued"] is False
-    assert words.words() == ("# 网站上的字\nnotice_on: true\nnotice: 你好  # 一两句\n\n# 控制台\nconsole: |2-\n    /\\\n   /  \\\nother: 不归后台管\n"
+    assert words.words() == ("# 网站上的字\nnotice_on: true\nnotice: 你好  # 一两句\n\n# 控制台\nconsole: |2\n    /\\\n   /  \\\nother: 不归后台管\n"
                              "hints:\n  - 一\n  - 二\nnotice_from: 2026-12-25\n")
     assert words.admin.get(URL).json()["values"]["console"] == "  /\\\n /  \\"
     assert words.host.log[-1] == ("words.save", "notice_on, console, hints, notice_from")

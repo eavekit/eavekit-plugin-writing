@@ -70,7 +70,7 @@ class Pictures:
                 seen.add(path)
                 name, text = path.rsplit("/", 1)[1].removesuffix(".md"), content.decode("utf-8", "replace")
                 try:
-                    meta = parse(words(content))[0]
+                    meta = parse(words(content), page)[0]
                     who = {"id": PAGE + name if page else id_of(meta), "title": str(meta.get("title") or name)}
                 except Refused:
                     who = {"id": path, "title": name}
@@ -78,7 +78,8 @@ class Pictures:
         for row in db.scalars(select(Draft)):
             try:
                 kept = desk._draft(row)
-                out.append(({"id": row.id, "title": kept["meta"]["title"], "draft": True}, f"{kept['meta'].get('description', '')}\n{kept['body']}"))
+                meta = kept["meta"]
+                out.append(({"id": row.id, "title": meta["title"], "draft": True}, f"{meta.get('description', '')}\n{meta.get('fields', '')}\n{kept['body']}"))
             except Broken:
                 blind.append({"id": row.id, "title": f"{row.id} 的草稿", "draft": True})
         known = {f"{desk.set('data')}/{name}.yml": {"id": f"data:{name}", "title": title} for name, (title, _) in self.data.items()}

@@ -200,6 +200,19 @@ def edit_list(text: str, items: list[dict]) -> str:
     return _checked(blocks[0] + ("".join(out) or "[]\n"), items)
 
 
+def edit_rows(text: str, items: list[dict], origins: list[int | None]) -> str:
+    """整个文件是一个列表的，只动变了的那几条。origins 和 edit_map 的一样。"""
+    if (load(text) or []) == items:
+        return text
+    head = "rows:\n"
+    try:
+        if new := _edit_rows(head + (text if text.endswith("\n") else text + "\n"), items, origins):
+            return _checked(new.removeprefix(head), items)
+    except (Refused, yaml.YAMLError, ValueError):
+        pass
+    return edit_list(text, items)
+
+
 def _checked(text: str, want):
     """写完再读一遍，和想要的不一样就不交出去。"""
     if (load(text) or type(want)()) != want:

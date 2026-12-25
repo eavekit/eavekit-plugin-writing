@@ -147,3 +147,26 @@ test('表单：列表能改、能撤销，换回原样就不算改过，新图�
   box.change('ways', l => { l[0].image = { new: 'iVBORw0' } })
   assert.deepEqual([box.dirty(), box.src(box.s.values.ways[0].image), box.src('/a.png'), box.src('/没读到.png')], [['ways'], 'data:image/png;base64,iVBORw0', 'data:旧', ''])
 })
+
+test('单页：按类型分组，新建后直接打开', async () => {
+  const sent = [], types = [{ type: 'project', name: '项目介绍', fields: [] }]
+  const api = { get: async () => ({ items: [{ id: 'page:a', type: '' }, { id: 'page:b', type: 'project' }], types, unread: '' }), post: async (path, body) => { sent.push([path, body]); return post({ id: 'page:c', live: null, draft: { meta: { title: '丙' }, body: '' } }) } }
+  const posts = createPosts({ api }), ed = createEditor({ api }, { clock: () => '' })
+  await posts.loadPages()
+  assert.deepEqual(posts.groups().map(g => [g.name, g.pages.map(p => p.id)]), [['', ['page:a']], ['项目介绍', ['page:b']]])
+  await ed.createPage({ type: 'project', title: '丙', name: 'c' })
+  assert.deepEqual([sent, ed.s.post.meta.title], [[['/admin/pages', { type: 'project', title: '丙', name: 'c' }]], '丙'])
+  api.get = async () => ({ items: [{ id: 'page:a' }] }) // 旧的后端没有类型
+  await posts.loadPages()
+  assert.deepEqual(posts.groups().map(g => g.pages.length), [1])
+})
+
+test('表单：年份填回一样的不算改过', async () => {
+  const api = { get: async () => ({ groups: [], values: { year: 2025, rows: [{ at: 0, date: 2025 }] }, odd: [], base: 'v' }) }
+  const box = createForms({ api }).open('awards')
+  await box.load()
+  Object.assign(box.s.values, { year: '2025', rows: [{ at: 0, date: '2025' }] })
+  assert.deepEqual(box.dirty(), [])
+  box.s.values.year = '2024'
+  assert.deepEqual(box.dirty(), ['year'])
+})
