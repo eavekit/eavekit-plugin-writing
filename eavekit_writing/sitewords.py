@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .diff import diff
 from .files import Changed, Missing, Refused, version
+from .private import private
 from .yamltext import edit_map, load
 
 FORM, FILE = "words.form", "words"  # 都在 writing_data 里，名字固定：改不到别的文件
@@ -158,7 +159,7 @@ class Words:
                 raise Refused(f"{item.name}不能早于{items[item.after].name}")
         new = edit_map(text, fresh)
         if check:
-            return {"path": path, "lines": diff(text, new)}
+            return {"path": path, "lines": (lines := diff(text, new)), "private": private(lines)}
         if new != text:
             self.desk.store.write(db, {path: new.encode()}, {path: base}, "更新网站文字")
         return {"base": version(new.encode()) if new != text else mark}

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from .diff import diff
 from .files import Broken, Changed, Missing, Refused, version
 from .folder import FolderStore
+from .private import private
 from .store import Draft, DraftImage, History, now_ms
 from .yamltext import edit_list, edit_map, load
 
@@ -363,7 +364,8 @@ class Desk:
 
     def changes(self, db: Session, pid: str) -> dict:
         row, path, old, new = self._compose(db, pid)
-        return {"path": path, "rev": row.rev, "stale": row.base != (version(old.encode()) if old else ""), "lines": diff(old, new)}
+        lines = diff(old, new)
+        return {"path": path, "rev": row.rev, "stale": row.base != (version(old.encode()) if old else ""), "lines": lines, "private": private(lines)}
 
     def publish(self, db: Session, pid: str, rev: int, at: int | None = None) -> str:
         """at 是定好什么时候发，由能力 content 看着时间。"""
@@ -412,7 +414,7 @@ class Desk:
             raise Changed
         fresh = edit_list(text or "", items)
         if check:
-            return {"path": path, "lines": diff(text or "", fresh)}
+            return {"path": path, "lines": (lines := diff(text or "", fresh)), "private": private(lines)}
         if fresh != text:
             self.store.write(db, {path: fresh.encode()}, {path: base}, f"更新{title}")
         return {"base": version(fresh.encode())}

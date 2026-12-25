@@ -37,6 +37,7 @@ def test_read_and_save(words):
     assert [g["group"] for g in got["groups"]] == ["公告", "按 F12 看到的"] and got["odd"] == []
     assert got["values"] == {"notice_on": False, "notice": "你好", "notice_url": None, "notice_link": None, "notice_from": None, "notice_to": None,
                              "console": "第一行\n  %c 缩进", "hints": None, "tint": None, "face": None}
+    assert words.put(1, notice="找我 13812345678").json()["private"] == ["手机号"]
     seen = words.put(1, notice_on=True).json()
     assert ["a", "notice_on: true"] in seen["lines"] and words.words() == WORDS  # 只看不写
     assert words.put(notice_on=True, console="  /\\\n /  \\\n", hints=["一", " ", "二"], notice_from="2026-12-25").json()["queued"] is False

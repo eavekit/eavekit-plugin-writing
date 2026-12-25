@@ -259,3 +259,58 @@ def test_pin_field(desk):  # noqa: F811
     for bad in ("title", "draft", "password", "置顶", "a: b", "#x", "a\nb"):
         desk.host.stored["writing_sticky"] = bad
         assert desk.admin.get("/admin/posts").status_code == 503 and desk.admin.get(url).status_code == 503
+
+
+RESUME = """---
+title: 简历
+description: 一页纸
+updated: 2026-01-01
+prints:   # 几件东西的像素图
+  晴窗: |
+    ..##..
+    # 不是注释
+    .####.
+  '屋檐: 框架': |
+    ##
+---
+
+**甲乙**
+
+做后台的。
+
+## 开源项目
+
+### [晴窗](https://example.com)
+
+个人站的后台 · Python、Vue · 2026.03 至今
+
+- 一条说明
+
+## 竞赛
+
+| 奖项 | 比赛 | 年份 |
+|---|---|---|
+| 一等奖 | 某某杯 | 2024 |
+"""
+
+
+def test_resume_only_moves_what_changed(pages):
+    file, url = pages.root / "content/pages/resume.md", "/admin/posts/page:resume"
+    file.write_text(RESUME, "utf-8")
+    body = pages.admin.get(url).json()["live"]["body"]
+    edit(pages, "page:resume", {"description": "两页纸"}, body.replace("一条说明", "两条说明"))
+    assert publish(pages, url).status_code == 200
+    got = file.read_text("utf-8")
+    updated = next(line for line in got.splitlines() if line.startswith("updated: "))
+    assert updated != "updated: 2026-01-01"
+    assert got == RESUME.replace("updated: 2026-01-01", updated).replace("一页纸", "两页纸").replace("一条说明", "两条说明")
+
+
+@pytest.mark.parametrize("text, found", [
+    ("电话 13812345678", ["手机号"]), ("+86 138-1234-5678。", ["手机号"]), ("138 1234 5678", ["手机号"]), ("11010519491231002X", ["身份证号"]),
+    ("110105194912310021", []), ("/img/1381234567890.png", []), ("a13812345678b", []), ("2026.03 至今，12345678901", [])])
+def test_private_numbers_are_pointed_out(pages, text, found):
+    (pages.root / "content/pages/resume.md").write_text(RESUME + "\n老号码 13900000000\n", "utf-8")
+    edit(pages, "page:resume", body=f"{RESUME.split('---', 2)[2].lstrip()}\n老号码 13900000000\n\n{text}\n")
+    assert pages.admin.get("/admin/posts/page:resume/changes").json()["private"] == found  # 原来就有的不说
+    assert publish(pages, "/admin/posts/page:resume").status_code == 200  # 只提醒，不拦

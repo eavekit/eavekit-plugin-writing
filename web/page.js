@@ -63,7 +63,7 @@ export const createPage = host => {
       s.clash && h('div', { class: 'acts bad' }, ['别的窗口先存过这篇。', k.act('留这里的', async () => { await editor.insist(); s.clash = false }), k.act('用那边的', open(k, post.id))]),
       post.stale && h('p', { class: 'bad' }, '这篇在别处也改过了，发布前看清楚差别'),
       s.review && h('section', { class: 'sheet', 'aria-label': '发布前看一眼' }, [
-        changes([s.review]), s.review.stale && h('p', { class: 'bad' }, '现在发布，红色的行会被去掉'),
+        changes([s.review]), careful([s.review]), s.review.stale && h('p', { class: 'bad' }, '现在发布，红色的行会被去掉'),
         k.field('什么时候发，空着就是现在', { type: 'datetime-local', value: s.at, min: local(Date.now()), onInput: e => { s.at = e.target.value } }),
         h('div', { class: 'acts' }, [k.main(s.at ? '定时发布' : '发布', () => publish(k, s.review, s.at ? new Date(s.at).getTime() : undefined)()), k.button('再改改', () => { s.review = null })])
       ]),
@@ -82,8 +82,13 @@ export const createPage = host => {
     ])
   }
 
+  const careful = parts => {
+    const found = [...new Set(parts.flatMap(p => p.private ?? []))]
+    return found.length > 0 && h('p', { class: 'bad', role: 'alert' }, `新加的内容里好像有${found.join('和')}，发布以后别人看得到。确定要公开再发`)
+  }
+
   /* 资料和网站文字发布前都先看一眼 */
-  const check = (k, name, box, done = '') => h('section', { class: 'sheet' }, [changes(k.s.parts), h('div', { class: 'acts' }, [
+  const check = (k, name, box, done = '') => h('section', { class: 'sheet' }, [changes(k.s.parts), careful(k.s.parts), h('div', { class: 'acts' }, [
     k.main('发布', async () => { const wait = await box.publish(); k.s.parts = null; k.s.sent = true; k.say(`${name}${wait ? '排队' : ''}发布了${done}`) }), k.button('再改改', () => { k.s.parts = null })])])
   const ready = (k, name, box) => [box.dirty().length > 0 && k.main(`发布${name}的改动`, async () => {
     try { k.s.parts = await box.changes() } catch (e) { if (e.status === 409) k.s.reread = true; throw e }
@@ -137,7 +142,7 @@ export const createPage = host => {
   }
   const LOOK = {
     note: fields => {
-      const get = (...kinds) => fields.filter(f => kinds.includes(f.kind)).map(words.seen).flat().filter(x => typeof x === 'string' && x.trim()), [url] = get('url'), line = get('line'), text = [...get('long', 'lines'), ...url ? [] : line]
+      const get = (...kinds) => fields.filter(f => kinds.includes(f.kind)).map(words.seen).flat().filter(x => typeof x === 'string' && x.trim()), [url] = get('url'), line = get('line'), text = [...get('long', 'lines'), ...fields.some(f => f.kind === 'url') ? [] : line] // 有地址的，那一行是链接上的字
       if (!text.length) return h('p', { class: 'none' }, '还没写内容，网站上不显示')
       return [fields.some(f => f.kind === 'switch' && words.seen(f) !== true) && h('small', '开关关着，网站上先不显示'), h('div', { class: 'note' }, [text.join('\n'), url && [' ', h('u', { title: url }, line[0] ?? '看看')]])]
     },
