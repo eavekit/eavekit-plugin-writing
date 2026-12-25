@@ -7,16 +7,17 @@
 ## 做什么
 
 - 草稿自动存，加密。两个窗口同时改不会互相盖掉，隔十分钟留一份以前的，能翻回去。
+- 旁边就是排好的样子，边写边看。手机上点一下切过去。排版用网站自己的，由站点接上。
 - 发布前能看改了哪几行。只动改过的那几行，注释、引号、次序都不变。别处改过同一篇会拦下来。
 - 新加的内容里像有手机号、身份证号，发布前提醒一句，发不发还是你定。
 - 文章能先藏起来，也能定好什么时候发。
 - 特殊类型的页面，像项目介绍，能新建、停用，多出来的几项直接填。有哪几种由网站说。
 - 关于、更新记录这些单页，和友链、项目、奖项、时间线上的节点也能改。
-- 公告、赞助这些零碎内容也能改，能增删、排序、换图。有哪些能改由网站说。
-- 图片列出多大、谁在用。没人用的能删，换图网址不变。
+- 公告、赞助这些零碎内容也能改，能增删、排序、换图，小图标一格一格点着画。有哪些能改由网站说。
+- 图片列出多大、谁在用，点一下就跳过去。没人用的能删，换图网址不变。
 - 新图片先压缩，拍摄位置也就去掉了。带密码的文章只按标题搜，密码不往外给。
 
-不做的：多人协作、删文章和单页、排版预览。
+不做的：多人协作、删文章和单页。
 
 ## 安装和开关
 
@@ -31,7 +32,25 @@ kit = Kit(Site(), [Writing()])
 1. 说好文章放在哪，二选一：装上发布插件，提交到 GitHub；或者填 `writing_folder`，直接写服务器上的文件夹。都没有时接口回 503。
 2. 网站的文件夹和默认的不一样，改 `writing_posts`、`writing_pages`、`writing_images`、`writing_data`。
 
-页面用现成的：`import writing from 'eavekit-writing-web/page.js'`，把 `writing(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。它没有预览：预览要用网站自己的排版。
+页面用现成的：`import writing from 'eavekit-writing-web/page.js'`，把 `writing(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。
+
+想接得更深，都可以不写：
+
+```js
+import writing, { createPage, createSays, createStore } from 'eavekit-writing-web/page.js'
+
+const store = createStore(host, { failed, clash })   // 草稿没存上、别的窗口先存过时怎么提醒，不给就由页面自己说
+const posts = createPage(host, { store, path: '/posts', tabs: ['posts', 'pages', 'images'], preview, picture })
+const facts = createPage(host, { store, path: '/data', tabs: ['data', 'forms'] })
+```
+
+- `store` 里有 `posts`、`data`、`images`、`forms`、`editor`，拿来接快捷键和链接：`open(编号)` 打开一篇，`write()` 新写一篇，`show('links')`、`show('sponsor')` 去那一栏，`unsaved()` 还有没有没存、没发布的。前三个出错会抛出来。
+- `tabs` 是这一页放哪几栏：`posts`、`pages`、`images`、`data`、`forms`（网站的全部表单）。都不写就是一页全放。分成两页的用同一个 `store`，写了 `path`，要去的那页没开着会用 `host.go` 过去。
+- `preview(文章)` 返回正文排好的 HTML，或者它的 Promise，标题和日期不用管。页面原样放进去，脚本这些要先去掉。
+- `picture(图片)` 返回缩略图的地址，图片有 `path` 和 `url`。不给就没有缩略图。
+- `createSays(store)` 是操作记录里每种动作的说法：`{ 动作: 记录 => 一句话 }`。
+- 每次发布、删图、换图以后，站点有 `host.emit` 就收到 `site.published`。
+- 只要默认那一页的，`writing(host, { store, preview, picture })` 也行。
 
 要协议 0.1，SQLite 或 PostgreSQL 都行。
 
@@ -66,7 +85,14 @@ groups:
           - { key: to, name: 到哪天止, kind: date, after: from }        # 不能早于那一项
 ```
 
-`kind` 有十二种：`line` 一行字、`long` 多行字、`lines` 一行一句、`switch` 开关、`url`、`color`、`date`、`pick` 几选一（写 `choices`）、`image` 一张图、`number` 整数、`when` 写到年、月或日都行、`list` 一组条目。`number` 和只写年份的存成数字。
+`kind` 有十三种：`line` 一行字、`long` 多行字、`lines` 一行一句、`switch` 开关、`url`、`color`、`date`、`pick` 几选一（写 `choices`）、`image` 一张图、`number` 整数、`when` 写到年、月或日都行、`list` 一组条目、`pixels` 一格一格画的小图。`number` 和只写年份的存成数字。
+
+`pixels` 存成几行字，一个字一格：`#` 实、`+` 半透、`o` 会闪、`.` 空着，最多 32 格见方，全空就不写。`size` 是新画时几格见方，不写是 11；`color` 写同一处一个颜色字段的 `key`，就用那个颜色画：
+
+```yaml
+- { key: day, name: 颜色, kind: color }
+- { key: icon, name: 图标, kind: pixels, size: 11, color: day }
+```
 
 想排在前面就写 `order: 1` 这样的数字，小的在前。整个文件就是一个列表的，不写 `groups`，写 `rows`：
 
@@ -181,6 +207,16 @@ rows:
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.11
+
+- 站点能把写作页拆成几页，自己接快捷键、链接和提醒，也能给它预览和缩略图，写法在“安装和开关”。
+- 小图标能一格一格点着画，表单和特殊页面里写 `pixels`，自带的项目也有了。
+- 图片能只看没人用的、一张一张删，点“谁在用”跳过去。`GET /admin/images` 里用在表单中的图，名字换成了那份表单的标题。
+- 写文章：Ctrl 或 ⌘ 加 B 加粗，新建后光标在标题，分类能从用过的里挑，切走窗口先存草稿。
+- YAML 写错时说得出是第几行。
+
+没有升级步骤，能直接退回 0.2.10。退回前先把用了 `pixels` 的表单去掉那一项，旧版不认识它。
 
 ### 0.2.10
 

@@ -146,7 +146,8 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     api = APIRouter()
     Db = Annotated[Session, host.db()]
     Me = Annotated[Any, host.user("writing:edit")]
-    pictures, forms = Pictures(desk, data), Forms(desk)
+    forms = Forms(desk)
+    pictures = Pictures(desk, data, lambda db: {x["name"]: x["title"] for x in forms.names(db)})
 
     @api.get("/admin/posts")
     def posts(me: Me, db: Db, q: str = Query("", max_length=100)):

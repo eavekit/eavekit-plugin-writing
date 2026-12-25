@@ -1,5 +1,5 @@
 // 现成页面里反复用到的几样：外框、按钮、再问一次、时间。只给 page.js 用。不写模板：浏览器当场编译模板要放宽内容安全策略，所以用 h()
-import { h, onMounted, onUnmounted, reactive } from 'vue'
+import { h, onMounted, onUnmounted, reactive, watch } from 'vue'
 
 // 样式跟着页面走，站点不用另外引。颜色都用协议第 10 节的变量
 const dress = () => {
@@ -15,10 +15,14 @@ export const ago = t => {
 }
 export const size = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
 
-/** 一页。load() 取数据，view(k) 画，state 是自己要记的。fresh 是切回这个窗口时再取一次 */
-export const page = (plugin, title, { state = {}, load, view, fresh = false, leave }) => ({
+const STRIP = /^(notice|top)$|\.(start|end)$/ // 只有窄窄一条的位置
+
+/** 一页。load() 取数据，view(k) 画，state 是自己要记的。fresh 是切回这个窗口时再取一次，every 是隔几毫秒取一次，again() 给的数变了也取一次。
+ * small 是放在别处的一块：view 给空的就整块不出现；放在一条里（k.strip）时没有标题，取不到也不出声 */
+export const page = (plugin, title, { state = {}, load, view, fresh = false, every = 0, again, small = false, enter, leave }) => ({
   name: `Eavekit${plugin[0].toUpperCase()}${plugin.slice(1)}`,
-  setup() {
+  props: ['place', 'close'],
+  setup(props) {
     const s = reactive({ ...state, ready: false, busy: false, wrong: '', said: '', undo: null, ask: '' })
     const say = (said, undo = null) => Object.assign(s, { said, undo })
     const run = async what => {
@@ -32,6 +36,7 @@ export const page = (plugin, title, { state = {}, load, view, fresh = false, lea
     const look = () => run(async () => { await load(k); s.ready = true })
     const button = (text, go, more = {}) => h('button', { type: 'button', ...more, disabled: s.busy || more.disabled, onClick: () => { s.ask = s.wrong = ''; return go() } }, text)
     const k = {
+      get strip() { return STRIP.test(props.place) }, get place() { return props.place }, shut: () => props.close?.(),
       s, say, run, soon, look, button,
       act: (text, what, more) => button(text, () => run(what), more),
       main: (text, what, more) => button(text, () => run(what), { class: 'main', ...more }),
@@ -45,14 +50,20 @@ export const page = (plugin, title, { state = {}, load, view, fresh = false, lea
       field: (name, more, tag = 'input', inside) => h('label', [h('span', name), h(tag, more, inside)])
     }
     const back = () => { if (!document.hidden && s.ready && !s.busy && !s.ask && !document.activeElement?.matches('input, textarea')) load(k).catch(() => {}) }
-    onMounted(() => { dress(); look(); if (fresh) document.addEventListener('visibilitychange', back) })
-    onUnmounted(() => { document.removeEventListener('visibilitychange', back); leave?.() })
-    return () => h('div', { 'data-plugin': plugin }, [
-      h('h2', title),
-      h('p', { class: 'wrong', role: 'alert' }, [s.wrong, s.wrong && !s.ready && [' ', button('再试', look)]]),
-      h('p', { class: 'said', role: 'status' }, [s.said, s.undo && [' ', button('撤销', () => { const undo = s.undo; run(undo) })]]),
-      s.ready && view(k)
-    ])
+    let timer
+    if (again) watch(again, () => load(k).catch(() => {}))
+    onMounted(() => { dress(); enter?.(k); look(); if (every) timer = setInterval(back, every); if (fresh) document.addEventListener('visibilitychange', back) })
+    onUnmounted(() => { clearInterval(timer); document.removeEventListener('visibilitychange', back); leave?.(k) })
+    return () => {
+      const inside = s.ready && view(k), quiet = small && k.strip
+      if (small && !inside && (quiet || !s.wrong) && !s.said) return null
+      return h('div', { 'data-plugin': plugin }, [
+        !quiet && h('h2', title),
+        h('p', { class: 'wrong', role: 'alert' }, [s.wrong, s.wrong && !s.ready && [' ', button('再试', look)]]),
+        h('p', { class: 'said', role: 'status' }, [s.said, s.undo && [' ', button('撤销', () => { const undo = s.undo; run(undo) })]]),
+        inside
+      ])
+    }
   }
 })
 

@@ -31,6 +31,8 @@ def apart(fields: list["Item"]) -> dict[str, "Item"]:
     for f in fields:
         if f.after and not (f.kind in DAYS and f.after in out and out[f.after].kind in DAYS):
             raise ValueError(f"{f.key} 的 after 要指着另一个日期")
+        if f.color and not (f.kind == "pixels" and f.color in out and out[f.color].kind == "color"):
+            raise ValueError(f"{f.key} 的 color 要指着同一处的颜色字段，也只有 pixels 能写")
     return out
 
 
@@ -47,7 +49,7 @@ class Item(BaseModel):
     """一个字段。不认识的说明不管，新的网站配旧的插件照样能用。"""
     key: Key
     name: Name
-    kind: Literal["line", "long", "lines", "switch", "url", "color", "date", "pick", "image", "list", "number", "when"]
+    kind: Literal["line", "long", "lines", "switch", "url", "color", "date", "pick", "image", "list", "number", "when", "pixels"]
     help: Help = ""
     most: Annotated[int, Field(ge=1, le=10_000)] | None = None  # 最多几个字，lines 是每一句，list 是最多几条
     choices: list[Name] = Field([], max_length=50)
@@ -55,6 +57,8 @@ class Item(BaseModel):
     default: Any = None  # 空着时网站用什么，只拿来提示
     must: bool = False  # 不能空着
     careful: bool = False  # 换成新的要重新验证身份，收款码、收款链接要写
+    size: int = Field(11, ge=4, le=32)  # 像素图新画时几格见方
+    color: Key | None = None  # 像素图用同一处哪个颜色字段来画
     fields: list["Item"] = Field([], max_length=20)  # list 的每一条有哪几样
 
     @model_validator(mode="after")
@@ -81,12 +85,26 @@ def _text(value, most: int, long: bool = False) -> str:
     return value if value.strip() else ""
 
 
+def _pixels(value) -> str | None:
+    """像素图：一行一行的格子，# 实、+ 半透、o 会闪、. 空着。全空就是没画。"""
+    if type(value) is not str:
+        raise ValueError("要写成一行一行的格子")
+    rows = [line.strip() for line in value.strip().split("\n")]
+    if rows == [""]:
+        return None
+    if len(rows) > 32 or len(rows[0]) > 32 or len({len(row) for row in rows}) > 1 or not all(re.fullmatch(r"[#+o.]+", row) for row in rows):
+        raise ValueError("只能用 # + o . 四种格子，每行一样长，最多 32 格见方")
+    return "\n".join(rows) + "\n" if any(set(row) != {"."} for row in rows) else None
+
+
 def clean(item: Item, value, images: Images):
     """整理成要写进文件的样子，空着是 None。不合要求抛 ValueError，话直接给人看。list 不走这里。"""
     if value is None:
         return None
     if item.kind == "image":
         return images.url(value)
+    if item.kind == "pixels":
+        return _pixels(value)
     if item.kind == "switch":
         if type(value) is not bool:
             raise ValueError("只能是开或关")

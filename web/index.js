@@ -4,6 +4,7 @@ export { createEditor } from './editor.js'
 export { createImages, redraw } from './images.js'
 export { createPosts } from './posts.js'
 export { asPicture, createForm, createForms, createWords } from './forms.js'
+export { createSays, createStore } from './store.js'
 export { insert, shrink, TOOLS, wrap } from './typing.js'
 
 export const writingPlugin = ({ menus = [] } = {}) => ({ name: 'writing', protocol: '0.1', requires: [], menus })

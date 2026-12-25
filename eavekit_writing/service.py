@@ -48,7 +48,7 @@ def parse(text: str | None, page: bool = False) -> tuple[dict, str]:
     if text is None:
         raise Refused("不是 UTF-8 编码")
     front, body = split(text)
-    meta = load(front)
+    meta = load(front, 1)
     if not isinstance(meta, dict) or not page and not (meta.get("title") or meta.get("abbrlink")):
         raise Refused("开头的信息里没有标题")
     return meta, body

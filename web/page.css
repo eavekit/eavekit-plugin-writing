@@ -54,4 +54,25 @@
 [data-plugin="writing"] .swap img { display: block; max-height: 360px }
 [data-plugin="writing"] .group + .group { margin-top: 28px }
 [data-plugin="writing"] .group h3 { flex: 1; margin: 0 }
+[data-plugin="writing"]:has(.two) { max-width: 1240px }
+[data-plugin="writing"] .look { overflow-wrap: anywhere; line-height: 1.8 }
+[data-plugin="writing"] .look :is(img, pre, table) { max-width: 100%; overflow-x: auto }
+[data-plugin="writing"] .two:not(.looking) .look, [data-plugin="writing"] .looking .body { display: none }
+@media (min-width: 900px) {
+  [data-plugin="writing"] .two { display: grid; grid-template-columns: 1fr 1fr; gap: 32px }
+  [data-plugin="writing"] .two > * { min-width: 0 }
+  [data-plugin="writing"] .two .look { display: block !important; position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow-y: auto }
+  [data-plugin="writing"] .looking .body { display: block }
+  [data-plugin="writing"] .see { display: none }
+}
+[data-plugin="writing"] button.link { min-height: 0; padding: 4px 0; border: 0; background: none; text-decoration: underline; white-space: normal; text-align: left }
+[data-plugin="writing"] .paint { display: grid; grid-template-columns: repeat(var(--wide), 1fr); gap: 2px; width: min(100%, calc(var(--wide) * 28px)); margin: 8px 0; touch-action: none; user-select: none }
+[data-plugin="writing"] .paint button { min-width: 0; min-height: 0; padding: 0; aspect-ratio: 1; border-radius: 0; color: inherit }
+[data-plugin="writing"] .paint button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; z-index: 1 }
+[data-plugin="writing"] .paint [data-v="#"] { background: var(--ink) }
+[data-plugin="writing"] .paint [data-v="+"] { background: color-mix(in srgb, var(--ink) 45%, transparent) }
+[data-plugin="writing"] .paint [data-v="o"] { background: var(--ink); animation: writing-blink 1s step-end infinite }
+[data-plugin="writing"] .dots { width: 28px; height: 28px; fill: var(--ink); vertical-align: middle }
+@keyframes writing-blink { 50% { opacity: .25 } }
+@media (prefers-reduced-motion: reduce) { [data-plugin="writing"] .paint [data-v="o"] { animation: none; background: repeating-linear-gradient(45deg, var(--ink) 0 3px, transparent 3px 6px) } }
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createData, createEditor, createImages, createForms, createPosts, createWords, wrap, writingPlugin } from './index.js'
+import { createData, createEditor, createImages, createForms, createPosts, createSays, createStore, createWords, wrap, writingPlugin } from './index.js'
+import { fill } from './fields.js'
 
 const meta = { title: '甲' }
 const post = more => ({ id: 'a', live: { meta, body: '旧' }, draft: null, base: 'v1', now: 'v1', rev: 0, images: [], ...more })
@@ -169,4 +170,67 @@ test('表单：年份填回一样的不算改过', async () => {
   assert.deepEqual(box.dirty(), [])
   box.s.values.year = '2024'
   assert.deepEqual(box.dirty(), ['year'])
+})
+
+const site = () => {
+  const went = [], heard = []
+  const api = {
+    get: async path => path === '/admin/forms' ? { items: [{ name: 'sponsor', title: '赞助' }, { name: 'links', title: '友链' }] }
+      : path.startsWith('/admin/forms/') ? { groups: [], values: { a: '1' }, odd: [], base: 'v' }
+        : path.startsWith('/admin/data/') ? { items: [], base: 'v' } : path === '/admin/images' ? { items: [], total: 0, unread: [] }
+          : path.startsWith('/admin/posts/') ? post() : { items: [] },
+    post: async path => path === '/admin/posts' ? post({ live: null, draft: { meta: { title: '没有标题' }, body: '' } }) : { rev: 1, queued: false }
+  }
+  return { host: { api, go: to => went.push(to), emit: name => { heard.push(name); throw new Error('听的那边坏了') } }, went, heard }
+}
+
+test('一整套：去哪一栏，那一页没开着就过去', async () => {
+  const { host, went } = site(), store = createStore(host)
+  const posts = { path: '/posts', has: t => ['posts', 'pages', 'images'].includes(t) }, facts = { path: '/data', has: t => t === 'data' || t.startsWith('form:') }
+  store.pages.push(posts, facts)
+  store.opened.push(posts)
+  await store.show('images')
+  assert.deepEqual([store.s.tabs, went], [['images'], []])
+  await store.open('a')
+  for (const [which, tab] of [['form:sponsor', 'form:sponsor'], ['sponsor', 'form:sponsor'], ['links', 'form:links'], ['awards', 'data']]) {
+    await store.show(which)
+    assert.equal(store.s.tabs[0], tab)
+  }
+  assert.equal(store.data.s.tab, 'awards')
+  assert.deepEqual(went, ['/data', '/data', '/data', '/data'])
+  assert.ok(store.editor.s.post, '在另一页看资料，正写着的文章还开着')
+  await assert.rejects(store.show('nope'))
+  await store.show('pages')
+  assert.equal(store.editor.s.post, null)
+})
+
+test('一整套：没存的会说，发布了通知站点，那边出错也不算没发布', async () => {
+  const { host, heard } = site(), store = createStore(host)
+  await store.write()
+  assert.equal(store.editor.s.post.meta.title, '')
+  assert.equal(store.unsaved(), false)
+  store.editor.s.post.dirty = true
+  assert.ok(store.unsaved())
+  store.editor.s.post.dirty = false
+  await store.show('sponsor')
+  const form = store.forms.open('sponsor')
+  form.s.values.a = '2'
+  assert.ok(store.unsaved())
+  await form.publish()
+  assert.deepEqual(heard, ['site.published'])
+  await store.editor.publish({ rev: 1 }, 99)
+  assert.equal(heard.length, 1, '定时的还没发')
+  await store.editor.publish({ rev: 1 })
+  assert.equal(heard.length, 2)
+  const says = createSays(store)
+  assert.equal(says['form.save']({ target: 'sponsor' }), '发布赞助')
+  assert.equal(says['data.save']({ target: 'awards' }), '发布资料：奖项')
+  assert.equal(says['image.remove']({ target: '', detail: { text: '3' } }), '删了 3 张没用到的图片')
+})
+
+test('项目：图标没重画就不动它的写法', () => {
+  const was = { id: 'a', icon: '#.\n.#' }
+  assert.equal(fill('projects', was, { ...was, icon: '#.\n.#\n' }).icon, was.icon)
+  assert.equal(fill('projects', was, { ...was, icon: '##\n.#\n' }).icon, '##\n.#\n')
+  assert.equal(fill('projects', was, { ...was, icon: '' }).icon, undefined)
 })

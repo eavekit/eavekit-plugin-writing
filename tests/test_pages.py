@@ -6,6 +6,10 @@ from samples import PNG, edit, publish
 from test_more import pages  # noqa: F401
 from test_writing import desk  # noqa: F401
 
+from eavekit_writing.files import Refused
+from eavekit_writing.service import parse
+from eavekit_writing.yamltext import load
+
 TYPES = """- type: project
   name: 项目介绍
   help: 一个项目一页
@@ -206,3 +210,53 @@ def test_who_may_make_pages(typed):
     body = {"type": "project", "title": "甲", "name": "a"}
     assert typed.admin.post("/admin/pages", json=body).status_code == 401
     assert typed.admin.post("/admin/pages", json=body, headers={"x-can": ""}).status_code == 403
+
+
+PAINTED = """title: 小图
+groups:
+  - group: 图
+    fields:
+      - { key: day, name: 颜色, kind: color }
+      - { key: icon, name: 图标, kind: pixels, size: 4, color: day }
+"""
+
+
+def test_paint(desk):  # noqa: F811
+    (desk.root / "data/art.form.yml").write_text(PAINTED, "utf-8")
+    (desk.root / "data/art.yml").write_text("# 图\nday: '#112233'\n", "utf-8")
+    url = "/admin/forms/art"
+    got = desk.admin.get(url).json()
+    assert {k: got["groups"][0]["fields"][1][k] for k in ("kind", "size", "color")} == {"kind": "pixels", "size": 4, "color": "day"}
+    art = "#..o\n.++.\n.++.\no..#\n"
+    assert desk.admin.post(url, json={"base": got["base"], "values": {"icon": art}}).status_code == 200
+    text = (desk.root / "data/art.yml").read_text("utf-8")
+    assert text.startswith("# 图\nday: '#112233'\nicon: |\n  #..o\n") and load(text)["icon"] == art
+    got = desk.admin.get(url).json()
+    assert got["values"]["icon"] == art and not got["odd"]
+    for bad in ("#x\n..", "##\n#", "#" * 33, "\n".join("#" * 33), 5):
+        assert desk.admin.post(url, json={"base": got["base"], "values": {"icon": bad}}).status_code in (400, 422), bad
+    assert desk.admin.post(url, json={"base": got["base"], "values": {"icon": "..\n..\n"}}).status_code == 200  # 擦光了就是没画
+    assert (desk.root / "data/art.yml").read_text("utf-8") == "# 图\nday: '#112233'\n"
+
+
+@pytest.mark.parametrize("bad", ["color: nope", "color: icon", "size: 40"])
+def test_wrong_paint_says_so(desk, bad):  # noqa: F811
+    (desk.root / "data/art.form.yml").write_text(PAINTED.replace("size: 4, color: day", bad), "utf-8")
+    assert next(x for x in desk.admin.get("/admin/forms").json()["items"] if x["name"] == "art")["unread"]
+
+
+def test_broken_yaml_says_which_line():
+    with pytest.raises(Refused, match="第 2 行"):
+        load("a: 1\nb: { url: https://a.b/?x=1, c: ]\n")
+    with pytest.raises(Refused, match="第 3 行"):
+        parse("---\ntitle: 甲\nb: [1, }\n---\n正文\n")
+
+
+def test_images_name_the_form(desk):  # noqa: F811
+    where = desk.root / "public/assets/image/posts/form"
+    where.mkdir(parents=True)
+    (where / "a.png").write_bytes(PNG)
+    (desk.root / "data/art.form.yml").write_text(PAINTED, "utf-8")
+    (desk.root / "data/art.yml").write_text("pic: /assets/image/posts/form/a.png\n", "utf-8")
+    [one] = [x for x in desk.admin.get("/admin/images").json()["items"] if x["path"].endswith("form/a.png")]
+    assert [(u["id"], u["title"]) for u in one["used"]] == [("data:art", "小图")]

@@ -41,11 +41,13 @@ class _Dumper(yaml.SafeDumper):
         return super().increase_indent(flow, False)
 
 
-def load(text: str):
+def load(text: str, above: int = 0):
+    """above 是这一段上面还有几行，出错时好说准是文件的第几行。"""
     try:
         return yaml.load(text, _Loader)
     except yaml.YAMLError as e:
-        raise Refused("YAML 格式不对") from e
+        at = getattr(e, "problem_mark", None)
+        raise Refused(f"YAML 格式不对，看看第 {at.line + 1 + above} 行" if at else "YAML 格式不对") from e
 
 
 def dump(value, flow: bool = False) -> str:

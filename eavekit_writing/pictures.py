@@ -50,8 +50,9 @@ def ending(path: str) -> str:
 
 
 class Pictures:
-    def __init__(self, desk: Desk, data):
-        self.desk, self.data = desk, data
+    def __init__(self, desk: Desk, data, titles):
+        """titles(db) 给出网站自己的那几份表单叫什么：{名字: 标题}。"""
+        self.desk, self.data, self.titles = desk, data, titles
 
     def _found(self, db: Session) -> dict[str, dict]:
         store = self.desk.store
@@ -82,7 +83,8 @@ class Pictures:
                 out.append(({"id": row.id, "title": meta["title"], "draft": True}, f"{meta.get('description', '')}\n{meta.get('fields', '')}\n{kept['body']}"))
             except Broken:
                 blind.append({"id": row.id, "title": f"{row.id} 的草稿", "draft": True})
-        known = {f"{desk.set('data')}/{name}.yml": {"id": f"data:{name}", "title": title} for name, (title, _) in self.data.items()}
+        known = {f"{desk.set('data')}/{name}.yml": {"id": f"data:{name}", "title": title}
+                 for name, title in ({name: title for name, (title, _) in self.data.items()} | self.titles(db)).items()}
         for folder, ends in ((desk.set("posts"), ".md"), (desk.set("pages"), ".md"), (desk.set("data"), ".yml")):
             for path in desk.store.listing(db, folder):  # 连同更里面的
                 if path in seen or not path.endswith(ends):
