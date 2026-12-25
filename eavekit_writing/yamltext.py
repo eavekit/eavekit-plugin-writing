@@ -10,8 +10,17 @@ from .files import Refused
 
 NUMBER = re.compile(r"[-+]?(\.\d[\d_]*|\d[\d_]*(\.[\d_]*)?)([eE][-+]?\d+)?|0[xob][0-9a-fA-F_]+")
 
+_YAML = "tag:yaml.org,2002:"
+_BOOL = re.compile(r"(?:true|True|TRUE|false|False|FALSE)$")  # on、off、yes、no 都是普通文字，也能当键
 
-_RULES = {k: [(tag, rule) for tag, rule in v if tag != "tag:yaml.org,2002:timestamp"] for k, v in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+
+def _rule(tag: str, rule: re.Pattern) -> re.Pattern:
+    if tag == f"{_YAML}bool":
+        return _BOOL
+    return re.compile(f"(?![^:]*:)(?:{rule.pattern})", rule.flags) if tag in (f"{_YAML}int", f"{_YAML}float") else rule  # 12:30 不是六十进制的数
+
+
+_RULES = {k: [(tag, _rule(tag, rule)) for tag, rule in v if tag != f"{_YAML}timestamp"] for k, v in yaml.SafeLoader.yaml_implicit_resolvers.items()}
 
 
 def _text(dumper, value: str):

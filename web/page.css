@@ -43,4 +43,13 @@
 [data-plugin="writing"] label > small { margin-top: 4px }
 [data-plugin="writing"] .note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; padding: 12px 14px; background: var(--tile, transparent); border: 1px dashed var(--edge); border-radius: var(--round, 6px) }
 [data-plugin="writing"] .term { margin: 4px 0 0; padding: 12px 14px; overflow-x: auto; background: #1e1e24; color: #e8e6e0; border-radius: var(--round, 6px); font: 14px/1.5 var(--mono, ui-monospace, monospace) }
+[data-plugin="writing"] img { max-width: 100%; border-radius: var(--round, 6px); background: #fff }
+[data-plugin="writing"] li > img { width: 64px; height: 64px; object-fit: contain }
+[data-plugin="writing"] .pic { margin-bottom: 12px }
+[data-plugin="writing"] .pic img { display: block; max-height: 240px; margin: 4px 0 8px }
+[data-plugin="writing"] .swap > div { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px }
+[data-plugin="writing"] .swap p { margin-bottom: 4px; font-weight: 600 }
+[data-plugin="writing"] .swap figure { margin: 0 }
+[data-plugin="writing"] .swap figcaption { margin-bottom: 4px; font-size: .875em; color: var(--quiet) }
+[data-plugin="writing"] .swap img { display: block; max-height: 360px }
 }

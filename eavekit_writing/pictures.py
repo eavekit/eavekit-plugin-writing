@@ -12,6 +12,7 @@ KINDS = {"png": "png", "webp": "webp", "jpg": "jpeg", "jpeg": "jpeg", "gif": "gi
 SHOWN = {*KINDS, "svg", "avif", "bmp", "ico"}
 
 
+FORMS = "form"  # 表单里的图放在图片文件夹的这一层，只能在表单里换
 TAGGED = "这张图带着拍摄信息，去掉再传"
 
 
@@ -137,6 +138,8 @@ class Pictures:
         """换成同一种格式的，网址不变，用它的文章都不用改。"""
         if path not in self._found(db):
             raise Missing
+        if path.startswith(f"public/{self.desk.set('images').strip('/')}/{FORMS}/"):  # 收款码也在里面，换它要重新验证身份
+            raise Refused("这张图在表单里用，去用它的那一栏换")
         want = KINDS.get(ending(path))
         if not want or kind_of(content) != want:
             raise Refused(f"要换成同一种格式的，这张是 {want}" if want else "这种图不能在这里换")

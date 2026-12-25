@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createData, createEditor, createImages, createPosts, createWords, wrap, writingPlugin } from './index.js'
+import { createData, createEditor, createImages, createForms, createPosts, createWords, wrap, writingPlugin } from './index.js'
 
 const meta = { title: '甲' }
 const post = more => ({ id: 'a', live: { meta, body: '旧' }, draft: null, base: 'v1', now: 'v1', rev: 0, images: [], ...more })
@@ -113,7 +113,7 @@ test('加粗时留下选中的字', () => {
 test('网站文字：只送改了的，发完记住新的版本，没发的不被盖掉', async () => {
   const sent = [], item = { key: 'link', default: '看看' }
   let server = { groups: [{ group: '公告', fields: [item] }], values: { on: false, note: '旧', link: null, hints: null }, odd: ['link'], base: 'v1' }
-  const api = { get: async () => server, post: async (path, body) => { sent.push([path, body]); return path.endsWith('check=1') ? { path: 'words.yml', lines: [] } : { base: 'v2', queued: true } } }
+  const api = { get: async () => server, post: async (path, body) => { sent.push([path, body]); if (path.endsWith('check=1')) return { path: 'words.yml', lines: [] }; server = { ...server, base: 'v2', values: { on: true, note: null, link: '去' }, odd: [] }; return { base: 'v2', queued: true } } }
   const words = createWords({ api })
   await words.load()
   assert.deepEqual(words.dirty(), [])
@@ -126,9 +126,24 @@ test('网站文字：只送改了的，发完记住新的版本，没发的不�
   await words.changes()
   assert.equal(await words.publish(), true)
   const body = { base: 'v1', values: { on: true, note: '', link: '去' } }
-  assert.deepEqual(sent, [['/admin/words?check=1', body], ['/admin/words', body]])
+  assert.deepEqual(sent, [['/admin/forms/words?check=1', body], ['/admin/forms/words', body]])
   assert.deepEqual([words.dirty(), words.s.base, words.s.odd], [[], 'v2', []])
   api.get = async () => { throw Object.assign(new Error('没找到'), { status: 404 }) }
   await words.load()
   assert.deepEqual(words.s.groups, [])
+})
+
+test('表单：列表能改、能撤销，换回原样就不算改过，新图当场看得到', async () => {
+  const api = { get: async path => path.endsWith('forms') ? { items: [{ name: 'sponsor', title: '赞助' }] } : { groups: [], values: { ways: [{ at: 0, name: '甲', image: '/a.png' }, { at: 1, name: '乙' }] }, odd: [], base: 'v', pictures: { '/a.png': 'data:旧' } } }
+  const forms = createForms({ api })
+  await forms.load()
+  const box = forms.open(forms.s.items[0].name)
+  assert.equal(box, forms.open('sponsor'))
+  await box.load()
+  const undo = box.change('ways', l => l.reverse())
+  assert.deepEqual([box.dirty(), box.s.values.ways[0].at], [['ways'], 1])
+  undo()
+  assert.deepEqual(box.dirty(), [])
+  box.change('ways', l => { l[0].image = { new: 'iVBORw0' } })
+  assert.deepEqual([box.dirty(), box.src(box.s.values.ways[0].image), box.src('/a.png'), box.src('/没读到.png')], [['ways'], 'data:image/png;base64,iVBORw0', 'data:旧', ''])
 })

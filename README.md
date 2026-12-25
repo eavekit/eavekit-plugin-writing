@@ -11,7 +11,7 @@
 - 新加的内容里像有手机号、身份证号，发布前提醒一句，发不发还是你定。
 - 文章能先藏起来，也能定好什么时候发。
 - 关于、更新记录这些单页，和友链、项目、奖项、时间线上的节点也能改。
-- 公告、按 F12 看到的话这些网站文字，在后台改，边写边看样子。有哪些能改由网站说。
+- 公告、赞助这些零碎内容也能改，能增删、排序、换图。有哪些能改由网站说。
 - 图片列出多大、谁在用。没人用的能删，换图网址不变。
 - 新图片先压缩，拍摄位置也就去掉了。带密码的文章只按标题搜，密码不往外给。
 
@@ -40,20 +40,34 @@ kit = Kit(Site(), [Writing()])
 Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 模型)
 ```
 
-网站文字要网站仓库里有两个文件，都在 `writing_data` 里。`words.form.yml` 说有哪些能改，后台只读它，加字段不用改插件：
+想让网站的什么内容能在后台改，就在网站仓库的 `writing_data` 里放一对文件，后台自动多一栏，不用改插件。`words` 是网站文字，别的名字随便起，用小写字母、数字、横线。
+
+`名字.form.yml` 说有哪些能改，后台只读它：
 
 ```yaml
-- group: 公告
-  look: note            # 预览的样子：note 一条公告，console 控制台，不写就没有预览
-  fields:
-    - { key: notice_on, name: 显示公告, kind: switch }
-    - { key: notice, name: 内容, kind: long, most: 200, help: 一两句话 }
-    - { key: notice_link, name: 链接上的字, kind: line, default: 看看 }   # default 是空着时网站用的，只拿来提示
-    - { key: notice_from, name: 从哪天起, kind: date }
-    - { key: notice_to, name: 到哪天止, kind: date, after: notice_from }  # 不能早于那一项
+title: 赞助
+groups:
+  - group: 说明
+    look: note                 # 预览的样子：note 一条公告，console 控制台，不写就没有预览
+    fields:
+      - { key: open, name: 开着, kind: switch }
+      - { key: note, name: 说明文字, kind: long, most: 200, help: 一两句话, default: 谢谢 }   # default 是空着时网站用的，只拿来提示
+  - group: 渠道
+    fields:
+      - key: ways
+        name: 收款渠道
+        kind: list             # 能增删、排序，里面不能再套 list
+        most: 10
+        fields:
+          - { key: name, name: 名字, kind: line, must: true }           # 一定要填
+          - { key: image, name: 收款码, kind: image, careful: true }    # 换成新的要重新验证身份
+          - { key: from, name: 从哪天起, kind: date }
+          - { key: to, name: 到哪天止, kind: date, after: from }        # 不能早于那一项
 ```
 
-`kind` 有 `line` 一行字、`long` 多行字、`lines` 一行一句的列表、`switch` 开关、`url`、`color`、`date`、`pick` 几选一（写 `choices`）。内容写在 `words.yml`，一项一行，空着的不写。后台只改这一个文件。网站要把它们当纯文字，自己转义。
+`kind` 有十种：`line` 一行字、`long` 多行字、`lines` 一行一句、`switch` 开关、`url`、`color`、`date`、`pick` 几选一（写 `choices`）、`image` 一张图、`list` 一组条目。
+
+内容写在 `名字.yml`，一项一行，空着的不写。后台只写这一个文件和新换的图。图片放在图片文件夹的 `form/` 里，存成网址；换图时另起新名字，不会看到旧的，发布前新旧两张并排看。要看得到旧图，发布插件的 `publish_paths` 加上 `public/assets/image/posts/form/*`。改列表时，那个列表里的注释会没有，别处的注释都留着。网站要把这些当纯文字，自己转义。
 
 不要它：从清单里去掉，重启。网站不受影响。
 
@@ -69,6 +83,7 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 - 一起装更好：[发布](https://github.com/eavekit/eavekit-plugin-publish)。
 - 必须有的：能力 `vault`，由站点或别的插件提供。`seal(用途, 文字)` 封起来，`open(用途, 密文)` 打开，打不开抛 `ValueError`。用途是 `writing.draft`。
 - 有就用的：能力 `content`，发布插件就提供它，写法在 `files.py` 开头。没有就直接写 `writing_folder`。它没有 `listing` 时管不了图片，没有 `timed` 时不能定时，别的照常。
+- 站点有 `step_up` 时，换收款码这类内容要先重新验证身份；没有就只看权限。
 - 听的事件：`publish.returned(db, 文章, {位置: (内容, 改之前的版本)})`，排着队的不发了，放回草稿。
 
 ## 设置
@@ -79,7 +94,7 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 | `writing_posts` | 文章在哪 | `content/posts` | |
 | `writing_pages` | 单页在哪 | `content/pages` | 关于、更新记录这些 |
 | `writing_images` | 文章图片的网址 | `assets/image/posts` | 文件放在 `public/` 下面同样的位置 |
-| `writing_data` | 资料在哪 | `data` | 友链、项目、奖项、节点和网站文字的 `.yml` 文件 |
+| `writing_data` | 资料在哪 | `data` | 友链、项目、奖项、节点，和网站文字这些表单的 `.yml` 文件 |
 | `writing_sticky` | 置顶的字段 | `sticky` | 写在文章开头，网站认哪个就填哪个，空着就没有置顶 |
 | `writing_hours` | 时区 | 8 | 比世界时早几小时，写日期用，-12 到 14 |
 
@@ -110,8 +125,11 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 | `POST /admin/images/replace` | `writing:edit` | 换一张图，格式要一样，网址不变 |
 | `GET /admin/data/{name}` | `writing:edit` | 读一份资料 |
 | `POST /admin/data/{name}` | `writing:edit` | 写一份资料，带 `check=1` 只看改动 |
-| `GET /admin/words` | `writing:edit` | 网站文字有哪些字段，现在写着什么 |
-| `POST /admin/words` | `writing:edit` | 改网站文字，只送改了的，空着就是去掉，带 `check=1` 只看改动 |
+| `GET /admin/forms` | `writing:edit` | 网站有哪几份能改的表单 |
+| `GET /admin/forms/{name}` | `writing:edit` | 一份表单：有哪些字段，现在写着什么，图片的内容 |
+| `POST /admin/forms/{name}` | `writing:edit` | 改一份表单，只送改了的，空着就是去掉。新图写成 `{"new": base64}`，列表每条带上原来的 `at`。带 `check=1` 只看改动和新旧两张图。换了 `careful` 的要刚验证过身份 |
+| `GET /admin/words` | `writing:edit` | 和 `/admin/forms/words` 一样 |
+| `POST /admin/words` | `writing:edit` | 和 `/admin/forms/words` 一样 |
 
 ## 数据表
 
@@ -126,6 +144,10 @@ Writing(data={"links": ("友链", MyLink)})   # 文件名: (叫什么, pydantic 
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.8
+
+网站文字变成了通用的表单：网站放一对 `名字.form.yml`、`名字.yml`，后台就多一栏，能改赞助页这类内容。多了列表和图片两种字段。收款码这类标了 `careful` 的，换新的之前要重新验证身份，也只能在这里换，图片那一栏换不了。读 YAML 时 `on`、`off`、`yes`、`no` 和 `12:30` 都当普通文字，和网站一样。`/admin/words` 照旧能用，前端的 `createWords` 也是。没有升级步骤，能直接退回 0.2.7。
 
 ### 0.2.7
 

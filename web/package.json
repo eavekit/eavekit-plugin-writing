@@ -1,6 +1,6 @@
 {
   "name": "eavekit-writing-web",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "type": "module",
   "exports": {
@@ -12,14 +12,14 @@
     "data.js",
     "editor.js",
     "fields.js",
+    "forms.js",
     "images.js",
     "index.js",
     "page.css",
     "page.js",
     "parts.js",
     "posts.js",
-    "typing.js",
-    "words.js"
+    "typing.js"
   ],
   "peerDependencies": {
     "vue": "^3.5.0",
