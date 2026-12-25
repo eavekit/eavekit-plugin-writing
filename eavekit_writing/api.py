@@ -1,0 +1,179 @@
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from sqlalchemy.orm import Session
+
+from .files import Missing
+from .service import Desk
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class Meta(Strict):
+    title: Short
+    date: Annotated[str, StringConstraints(pattern=r"^\d{4}-\d\d-\d\d( \d\d:\d\d:\d\d)?$")]
+    tags: list[Short] = Field([], max_length=30)
+    categories: list[Short] = Field([], max_length=10)
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    project: Short = ""
+
+
+class Title(Strict):
+    title: Annotated[Short, StringConstraints(min_length=1)]
+
+
+class DraftIn(Strict):
+    base: str = Field(max_length=16)
+    rev: int = Field(ge=0)
+    meta: Meta
+    body: str = Field(max_length=500_000)
+
+
+Day = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d\d(-\d\d)?$")]
+Name = Annotated[Short, StringConstraints(min_length=1)]
+Color = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
+Url = Annotated[str, StringConstraints(max_length=300, pattern=r"^(https?://[^\s/]\S*|/|/[^\s/\\]\S*)$")]
+
+
+class Link(Strict):
+    name: Name
+    url: Url
+    text: Short = ""
+    house: Name | None = None  # 画成哪种房子，有哪几种由网站定
+    color: Color | None = None
+
+
+class Milestone(Strict):
+    date: Day
+    kind: Name
+    title: Name
+    url: Url | None = None
+    color: list[Color] | None = Field(None, min_length=2, max_length=2)
+    flag: Name | None = None
+    mark: Literal["begin", "rest", "school", "build"] | None = None
+
+
+class Project(Strict):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")]
+    name: Name
+    latin: Short | None = None
+    tagline: Short
+    detail: Short | None = None
+    since: Day
+    day: Color
+    night: Color
+    repo: Url | None = None
+    page: bool | None = None
+    icon: Annotated[str, StringConstraints(max_length=2000)] | None = None
+
+
+DATA = {"links": ("友链", Link), "milestones": ("时间线", Milestone), "projects": ("项目", Project)}
+
+
+class Rev(Strict):
+    rev: int
+
+
+class DataIn(Strict):
+    base: str = Field(max_length=16)
+    items: list[dict] = Field(max_length=500)
+
+
+def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> APIRouter:
+    api = APIRouter()
+    Db = Annotated[Session, host.db()]
+    Me = Annotated[Any, host.user("writing:edit")]
+
+    @api.get("/admin/posts")
+    def posts(me: Me, db: Db, q: str = Query("", max_length=100)):
+        """文章和草稿列表，能搜标题和正文"""
+        return {"items": desk.entries(db, q.strip())}
+
+    @api.post("/admin/posts", status_code=201)
+    def new_post(body: Title, me: Me, db: Db):
+        """新建一篇草稿"""
+        pid = desk.new(db, body.title)
+        host.audit(db, me, "post.new", pid)
+        db.commit()
+        return desk.open(db, pid)
+
+    @api.get("/admin/posts/{pid}")
+    def one_post(pid: str, me: Me, db: Db):
+        """打开一篇：已发布的内容和草稿"""
+        return desk.open(db, pid)
+
+    @api.post("/admin/posts/{pid}/draft")
+    def keep_draft(pid: str, body: DraftIn, me: Me, db: Db):
+        """保存草稿。别的窗口先存过就回 409"""
+        rev = desk.save(db, pid, body.base, body.rev, body.meta.model_dump(), body.body)
+        db.commit()
+        return {"rev": rev}
+
+    @api.post("/admin/posts/{pid}/discard")
+    def discard(pid: str, me: Me, db: Db):
+        """放弃草稿"""
+        desk.drop(db, pid)
+        host.audit(db, me, "post.discard", pid)
+        db.commit()
+        return {"ok": True}
+
+    @api.post("/admin/posts/{pid}/images", status_code=201)
+    async def add_image(pid: str, request: Request, me: Me, db: Db):
+        """给草稿加一张图"""
+        name = desk.add_image(db, pid, await request.body())
+        db.commit()
+        return {"name": name, "url": f"/{desk.image_url(pid, name)}"}
+
+    @api.get("/admin/posts/{pid}/images/{name}")
+    def draft_image(pid: str, name: str, me: Me, db: Db):
+        """看草稿里的图"""
+        return Response(desk.image(db, pid, name), media_type=f"image/{name.rsplit('.', 1)[-1]}")
+
+    @api.get("/admin/posts/{pid}/changes")
+    def changes(pid: str, me: Me, db: Db):
+        """发布前看改了哪几行"""
+        return desk.changes(db, pid)
+
+    @api.post("/admin/posts/{pid}/publish")
+    def publish(pid: str, body: Rev, me: Me, db: Db):
+        """发布看过的这一版"""
+        path = desk.publish(db, pid, body.rev)
+        host.audit(db, me, "post.publish", pid)
+        db.commit()
+        return {"path": path, "queued": desk.store.queued}
+
+    @api.get("/admin/data/{name}")
+    def read_data(name: str, me: Me, db: Db):
+        """读一份资料，自带友链、时间线、项目三种"""
+        if name not in data:
+            raise Missing
+        return desk.data(db, name)
+
+    @api.post("/admin/data/{name}")
+    def write_data(name: str, body: DataIn, me: Me, db: Db, check: bool = False):
+        """写一份资料；带 check=1 只看改动，不写"""
+        if name not in data:
+            raise Missing
+        title, model = data[name]
+        try:
+            items = [model.model_validate(x).model_dump(exclude_unset=True, exclude_none=True) for x in body.items]
+        except ValidationError as e:
+            first = e.errors()[0]
+            raise HTTPException(422, f"{'.'.join(map(str, first['loc']))} 填得不对") from e
+        ids = [x["id"] for x in items if "id" in x]
+        if len(ids) != len(set(ids)):
+            raise HTTPException(422, "有两个项目的 id 一样")
+        done = desk.save_data(db, name, title, body.base, items, check)
+        if not check:
+            host.audit(db, me, "data.save", name, str(len(items)))
+            db.commit()
+            done["queued"] = desk.store.queued
+        return done
+
+    return api

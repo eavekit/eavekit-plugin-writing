@@ -6,11 +6,12 @@ import pytest
 from eavekit import Host, Kit
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
+from safe import Safe
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
-from eavekit_example import Example
+from eavekit_writing import Writing
 
 PG = os.environ.get("EAVEKIT_TEST_DB")
 
@@ -25,7 +26,7 @@ class Site(Host):
     def __init__(self, folder):
         # 只有一个连接：一个请求占了两个就会卡住，测试里马上能发现
         self.eng = create_engine(PG or f"sqlite:///{folder}/t.db", poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3)
-        self.stored = {}
+        self.stored, self.log = {}, []
         if PG:
             with self.eng.begin() as c:
                 c.execute(text("DROP SCHEMA public CASCADE"))
@@ -60,6 +61,9 @@ class Site(Host):
     def setting(self, key, default=None):
         return self.stored.get(key, default)
 
+    def audit(self, db, user, action, target="", detail="", request=None):
+        self.log.append((action, target))
+
 
 @pytest.fixture
 def site(tmp_path):
@@ -70,7 +74,7 @@ def site(tmp_path):
 
 @pytest.fixture
 def kit(site):
-    it = Kit(site, [Example()])
+    it = Kit(site, [Safe(), Writing()])
     it.prepare()
     it.start()
     yield it
@@ -81,4 +85,4 @@ def kit(site):
 def client(kit):
     app = FastAPI()
     app.include_router(kit.router())
-    return TestClient(app, headers={"x-can": "example:edit"})
+    return TestClient(app, headers={"x-can": "writing:edit"})

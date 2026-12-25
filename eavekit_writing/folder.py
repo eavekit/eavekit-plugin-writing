@@ -1,0 +1,50 @@
+import os
+import tempfile
+import threading
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from .files import Changed, version
+
+
+class FolderStore:
+    """直接读写一个文件夹。"""
+    on, queued = True, False
+
+    def __init__(self, root: str | Path, lock: threading.Lock):
+        self.root, self._lock = Path(root).resolve(), lock
+
+    def _at(self, path: str) -> Path:
+        file = (self.root / path).resolve()
+        if not file.is_relative_to(self.root):
+            raise ValueError("路径跑到文件夹外面了")
+        return file
+
+    def all(self, db: Session, folder: str) -> dict[str, bytes]:
+        return {f"{folder}/{f.name}": f.read_bytes() for f in sorted(self._at(folder).glob("*.md"))}
+
+    def read(self, db: Session, path: str) -> bytes | None:
+        file = self._at(path)
+        return file.read_bytes() if file.is_file() else None
+
+    def write(self, db: Session, files: dict[str, bytes], expect: dict[str, str], message: str, post: str = "") -> None:
+        with self._lock:
+            for path, old in expect.items():
+                if version(self.read(db, path)) != old:
+                    raise Changed
+            for path, content in files.items():
+                self._put(self._at(path), content)
+
+    @staticmethod
+    def _put(file: Path, content: bytes) -> None:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        handle, temp = tempfile.mkstemp(dir=file.parent)
+        try:
+            with os.fdopen(handle, "wb") as out:
+                out.write(content)
+            os.chmod(temp, 0o644)
+            os.replace(temp, file)
+        except BaseException:
+            Path(temp).unlink(missing_ok=True)
+            raise

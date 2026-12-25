@@ -1,8 +1,7 @@
-// 示例的前端：只有逻辑，页面由站点写。菜单由站点传进来
-export const examplePlugin = ({ menus = [] } = {}) => ({ name: 'example', protocol: '0.1', requires: [], menus })
+// 写作的前端：只有逻辑，页面由站点写。用 Vue 的站点把 reactive 传进来，s 变了页面就跟着变
+export { createData, FILES } from './data.js'
+export { createEditor } from './editor.js'
+export { createPosts } from './posts.js'
+export { insert, shrink, TOOLS, wrap } from './typing.js'
 
-// host.api 见协议第 10 节
-export const createExample = (host) => ({
-  list: async () => (await host.api.get('/example')).rows,
-  add: (text) => host.api.post(`/example?text=${encodeURIComponent(text)}`)
-})
+export const writingPlugin = ({ menus = [] } = {}) => ({ name: 'writing', protocol: '0.1', requires: [], menus })
