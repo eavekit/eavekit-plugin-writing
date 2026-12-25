@@ -117,7 +117,7 @@ class Shelves:
                 if not (p := pages.get(go)):
                     return None
                 got = {"name": p["title"], "note": "读不出来" if p.get("unread") or p["broken"] else "，".join(x for x in (
-                    p["hidden"] and "停用", "草稿" if not p["published"] else p["edited"] and "有改动") if x), "unread": p.get("unread", "")}
+                    p["warn"] and "密码要改", p["hidden"] and "停用", "草稿" if not p["published"] else p["edited"] and "有改动") if x), "unread": p.get("unread", "")}
             elif go.startswith(TYPE):
                 if not (t := types.get(go.removeprefix(TYPE))):
                     return None
@@ -224,7 +224,7 @@ class Shelves:
             name = self._owner(books[go.split("#")[0]], go) if pid in inside else pages[pid]["title"]
             if has(pages[pid]["title"]):
                 hit(go, name, "" if name == pages[pid]["title"] else pages[pid]["title"], True)
-            for part in (text[0].get("description"), text[1]):
+            for part in () if pages[pid]["warn"] else (text[0].get("description"), text[1]):  # 写着密码的，简介和正文都不拿出来
                 if isinstance(part, str) and has(part):
                     hit(go, name, _cut(part, q))
         rows = sorted(hits.values(), key=lambda x: not x["first"])[:MOST]

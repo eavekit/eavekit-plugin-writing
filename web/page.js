@@ -47,7 +47,7 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
   const mark = p => [p.sticky && '置顶', off(p), state(p)].filter(Boolean).join('，')
   const show = k => { const { post } = editor.s; if (!post) return; const { meta } = post; Object.assign(k.s, { clash: false, review: null, history: null, at: '', cats: meta.categories?.join(' / ') ?? '', tags: meta.tags?.join('，') ?? '', look: false }); paint(); if (!posts.s.all && meta.categories) posts.once().catch(() => {}) }
   const open = (k, id) => () => store.open(id)
-  const item = (k, p) => k.row(p.id, p.title || '没有标题', [[p.date?.slice(0, 10), p.categories?.join(' / ')].filter(Boolean).join('　'), mark(p), p.unread], p.unread ? [] : p.broken
+  const item = (k, p) => k.row(p.id, p.title || '没有标题', [[p.date?.slice(0, 10), p.categories?.join(' / ')].filter(Boolean).join('　'), mark(p), p.unread, p.warn && h('small', { class: 'bad' }, p.warn)], p.unread ? [] : p.broken
     ? k.sure(p.id, '丢弃草稿', p.published ? '发布过的那版还在' : '丢弃以后找不回来', '丢弃', async () => { await posts.drop(p.id); await load() }) : k.act('打开', open(k, p.id)))
   const list = k => {
     const rows = posts.rows()
@@ -136,6 +136,7 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
     return h('div', { key: editor.s.turn, class: { desk: true, two: preview, looking: s.look } }, [h('div', [
       h('div', { class: 'acts' }, [k.act('返回', close), h('span', { class: 'none', role: 'status' }, post.note), k.main('发布', review(k)), k.act('以前的样子', async () => { s.history = await editor.history() })]),
       s.clash && h('div', { class: 'acts bad' }, ['别的窗口先存过这篇。', k.act('留这里的', async () => { await editor.insist(); s.clash = false }), k.act('用那边的', open(k, post.id))]),
+      post.warn && h('p', { class: 'bad' }, `${post.warn}。改好以前发布不了`),
       post.stale && h('p', { class: 'bad' }, '这篇在别处也改过了，发布前看清楚差别'),
       s.review && h('section', { class: 'sheet', 'aria-label': '发布前看一眼' }, [
         changes([s.review]), careful([s.review]), s.review.stale && h('p', { class: 'bad' }, '现在发布，红色的行会被去掉'),

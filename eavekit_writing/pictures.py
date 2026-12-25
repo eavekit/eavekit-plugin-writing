@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .files import Broken, Changed, Missing, Refused
+from .lock import bare
 from .service import PAGE, Desk, id_of, parse, words
 from .store import Draft
 
@@ -72,7 +73,7 @@ class Pictures:
                 name, text = path.rsplit("/", 1)[1].removesuffix(".md"), content.decode("utf-8", "replace")
                 try:
                     meta = parse(words(content), page)[0]
-                    who = {"id": PAGE + name if page else id_of(meta), "title": str(meta.get("title") or name)}
+                    who = {"id": PAGE + name if page else id_of(meta), "title": str(bare(meta).get("title") or name)}
                 except Refused:
                     who = {"id": path, "title": name}
                 out.append(({**who, "draft": False}, text))

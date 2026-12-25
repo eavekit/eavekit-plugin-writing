@@ -2,7 +2,9 @@
 
 网站用 js-yaml 的 CORE_SCHEMA 读，日期是普通文字；这里读写都按同样的规则来。
 """
+import json
 import re
+from contextlib import suppress
 
 import yaml
 
@@ -68,6 +70,26 @@ def _blocks(text: str, start: str) -> list[str]:
 def _tail(block: str) -> str:
     """一段末尾的空行和顶格注释，替换这一段时要留下。缩进的 # 可能是像素图标的内容，不算注释。"""
     return re.search(r"(?:^(?:#.*|[ \t]*)\n)*\Z", block, re.M).group()
+
+
+def times(text: str, key: str) -> int:
+    """最外层直接写了几遍这个键。用 << 并进来的不算。"""
+    root = yaml.compose(text, _Loader)
+    return sum(name.value == key for name, _ in root.value) if isinstance(root, yaml.MappingNode) else 0
+
+
+def quoted(text: str, key: str) -> str:
+    """把最外层这个键的文字两边加上引号，意思不变，别处不动。已经有引号的、没把握的原样留着。"""
+    root = yaml.compose(text, _Loader)
+    for name, value in root.value if isinstance(root, yaml.MappingNode) else []:
+        if name.value != key or not isinstance(value, yaml.ScalarNode) or value.style in ("'", '"'):
+            continue
+        word = json.dumps(value.value, ensure_ascii=False) if "\n" in value.value else "'" + value.value.replace("'", "''") + "'"
+        new = text[:value.start_mark.index] + word + ("\n" if value.style else "") + text[value.end_mark.index:]
+        with suppress(yaml.YAMLError):
+            if yaml.load(new, _Loader) == yaml.load(text, _Loader):
+                return new
+    return text
 
 
 def _spaced(block: str) -> bool:

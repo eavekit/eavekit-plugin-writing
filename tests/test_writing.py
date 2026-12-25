@@ -1,14 +1,21 @@
+import json
 import threading
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from eavekit import Refuse
 from samples import LINKS, LOCKED, OPEN, PNG, STONES, edit, publish
 from sqlalchemy import select
 
+from eavekit_writing.diff import diff
 from eavekit_writing.folder import FolderStore
+from eavekit_writing.private import private
 from eavekit_writing.store import Draft
 from eavekit_writing.yamltext import dump, edit_list, edit_map, load
+
+# 开头写 password 的各种写法，和明瓦 0.5.3 碰到会怎样：停（不生成）、加密、公开。明瓦的规则变了，跑一遍重新记
+HEADS = json.loads((Path(__file__).parent / "heads.json").read_text("utf-8"))
 
 
 class Desk:
@@ -52,6 +59,110 @@ def test_wrong_zone_still_writes(desk):
     assert desk.admin.post("/admin/posts", json={"title": "时区"}).status_code < 300
     with pytest.raises(Refuse):
         desk.kit.clean_setting("writing_hours", 99)
+
+
+@pytest.mark.parametrize("line", [
+    "password: 0000", "password: 0", "password: false", "password: true", "password:", 'password: ""', "password: '  '", "password: ~", "password: 12345678",
+    "password: [悄悄话]", "password: { a: 悄悄话 }", "password:\n  - 悄悄话",
+    "Password: 悄悄话", "PASSWORD: 悄悄话", '"password ": 悄悄话', '" password": 悄悄话',
+])
+def test_any_password_is_locked(desk, line):
+    file = desk.root / "content/posts/锁.md"
+    file.write_text(f"---\ntitle: 上锁的\ndate: 2023-01-01 08:00:00\nabbrlink: lockedid\n{line}\n---\n不能外传的正文\n", "utf-8")
+    for _ in range(2):  # 第二次走记着的
+        (row,) = [p for p in desk.admin.get("/admin/posts").json()["items"] if p["id"] == "lockedid"]
+        assert row["locked"] and "password" in row["warn"] and "悄悄话" not in row["warn"]
+        assert desk.admin.get("/admin/posts", params={"q": "不能外传"}).json()["items"] == []
+    one = desk.admin.get("/admin/posts/lockedid").json()
+    assert one["locked"] and one["warn"] == row["warn"]
+    was = file.read_text("utf-8")
+    edit(desk, "lockedid", body="新的正文")
+    assert desk.admin.get("/admin/posts/lockedid/changes").status_code == 422
+    got = publish(desk, "/admin/posts/lockedid")
+    assert got.status_code == 422 and "password" in got.text and "悄悄话" not in got.text and file.read_text("utf-8") == was
+
+
+@pytest.mark.parametrize("wrote,saved", [
+    ("password: pw-9999  # 说明", "password: 'pw-9999'  # 说明"), ("password: it's ok ok", "password: 'it''s ok ok'"),
+    ('password: "0000"', 'password: "0000"'),
+    ("password: |\n  第一行\n  第二行", 'password: "第一行\\n第二行\\n"'), ("password: !!str 0000", "password: '0000'"), ("password: 1e5", "password: '1e5'"),
+])
+def test_password_is_quoted_on_publish(desk, wrote, saved):
+    file = desk.root / "content/posts/锁.md"
+    file.write_text(f"---\ntitle: 上锁的\ndate: 2023-01-01 08:00:00\nabbrlink: lockedid\n{wrote}\ncover: false\n---\n正文\n", "utf-8")
+    edit(desk, "lockedid", body="新的正文")
+    assert not any("pw-9999" in t or "第" in t or "ok ok" in t for _, t in desk.admin.get("/admin/posts/lockedid/changes").json()["lines"])
+    assert publish(desk, "/admin/posts/lockedid").status_code == 200
+    text = file.read_text("utf-8")
+    assert f"\n{saved}\ncover: false\n" in text and load(text.split("---")[1])["password"] == load(wrote + "\n")["password"]
+
+
+def test_a_page_with_a_password_is_flagged(desk):
+    (desk.root / "content/pages").mkdir(exist_ok=True)
+    (desk.root / "content/pages/s.md").write_text("---\ntitle: 单页\npassword: 0000\n---\n不能外传\n", "utf-8")
+    (row,) = [p for p in desk.admin.get("/admin/pages").json()["items"] if p["id"] == "page:s"]
+    assert "单页不能加密" in row["warn"] and desk.admin.get("/admin/desk", params={"q": "不能外传"}).json()["found"] == []
+    edit(desk, "page:s", body="改")
+    assert "单页不能加密" in publish(desk, "/admin/posts/page:s").text
+
+
+def test_diff_hides_every_way_to_write_a_password():
+    for a, b in [
+        ("Password: 秘密一", "Password: 秘密二"), ('"password " : 秘密一', "password: '秘密二'"), ("password:\n  - 秘密一", "password:\n- 秘密二"),
+        ("password: |\n  秘密一\n\n  秘密三", "password: x"),
+        ("&k password: 秘密一", "? password\n: 秘密二"), ("{ title: 甲, password: 秘密一 }", "{ title: 甲, password: 秘密二 }"),
+    ]:
+        lines = diff(f"title: 甲\n{a}\ntags: 乙\n", f"title: 甲\n{b}\ntags: 丙\n")
+        assert "秘密" not in str(lines) and ["a", "tags: 丙"] in lines and ["d", "tags: 乙"] in lines
+
+
+def test_every_way_to_write_a_password(desk):
+    """明瓦会停下或加密的，这里都算加密：密码和正文哪都不出现。明瓦会停下的，这里也不让发布。"""
+    file, loose = desk.root / "content/posts/锁.md", []
+    for text, site in (h.values() for h in HEADS):
+        file.write_bytes(text.encode())
+        (row,) = [p for p in desk.admin.get("/admin/posts").json()["items"] if p["title"] in ("锁", "锁.md")]
+        if row.get("unread"):
+            assert "秘密" not in str(row)
+            continue
+        assert row["locked"] == (site != "公开"), text
+        if site == "公开":
+            continue
+        pid = row["id"]
+        one = desk.admin.get(f"/admin/posts/{pid}").json()
+        assert "秘密" not in str([row, one["warn"], one["live"]["meta"]]), text
+        assert desk.admin.get("/admin/posts", params={"q": "不能外传"}).json()["items"] == [], text
+        edit(desk, pid, {"title": "锁二"})
+        seen = desk.admin.get(f"/admin/posts/{pid}/changes")
+        assert "秘密" not in seen.text and (seen.status_code == 422 or not row["warn"]), text
+        if site == "停" and seen.status_code == 200:
+            loose.append((text.split("\n")[0], text.split("\n")[4]))
+        desk.admin.post(f"/admin/posts/{pid}/discard")
+    assert loose == [("---", "password: 1e5"), ("---", "password: 0o17"), ("--- ", "password: 秘密")]  # 发布时会加上引号、去掉空格，网站就认了
+
+
+def test_diff_hides_all_of_them():
+    for text in (h["text"].replace("不能外传", "") for h in HEADS):
+        for a, b in ((text, text.replace("秘密", "秘密改")), (text, text.replace("tags: 乙", "tags: 丙")), (text, ""), ("", text)):
+            assert "秘密" not in str(diff(a, b)), text
+
+
+def test_diff_leaves_the_body_alone():
+    old = "---\ntitle: 甲\n---\n正文\n"
+    lines = diff(old, old + "\npassword:\n\n- 电话 13800138000\n")
+    assert ["a", "password:"] in lines and ["a", "- 电话 13800138000"] in lines and private(lines) == ["手机号"]
+
+
+def test_a_new_line_that_looks_like_a_password_is_refused(desk):
+    edit(desk, "8956865", {"description": "说明\npassword: 怎么存"})
+    got = publish(desk, "/admin/posts/8956865")
+    assert got.status_code == 422 and "password" in got.text
+
+
+def test_yaml_that_loops_back(desk):
+    (desk.root / "content/posts/绕.md").write_text("---\ntitle: 绕\ndate: 2023-01-01\nx: &a [*a]\n---\n正文\n", "utf-8")
+    (row,) = [p for p in desk.admin.get("/admin/posts").json()["items"] if p["title"] == "绕"]
+    assert not row["locked"]
 
 
 def test_changes_before_publish(desk):
@@ -122,7 +233,7 @@ def test_locked_post(desk):
     with desk.host.session() as db:
         assert "不能外传" not in str(db.execute(select(Draft.__table__)).all())
     publish(desk, "/admin/posts/lockedid")
-    assert "password: pw-9999\n" in (desk.root / "content/posts/锁.md").read_text("utf-8")
+    assert "password: 'pw-9999'\n" in (desk.root / "content/posts/锁.md").read_text("utf-8")
     assert "不能外传" not in str(desk.host.log)
 
 

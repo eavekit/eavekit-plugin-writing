@@ -16,9 +16,10 @@ from . import kinds
 from .diff import diff
 from .files import Broken, Changed, Missing, Refused, version
 from .folder import FolderStore
+from .lock import bare, locked, wrong
 from .private import private
 from .store import Draft, DraftImage, History, now_ms
-from .yamltext import edit_list, edit_map, load
+from .yamltext import edit_list, edit_map, load, quoted, times
 
 EDITABLE = ("title", "date", "tags", "categories", "description", "project")
 PAGE, PAGE_KEYS = "page:", ("title", "description")  # 单页的编号是 page:文件名，和文章共用草稿和编辑器
@@ -57,7 +58,7 @@ def parse(text: str | None, page: bool = False) -> tuple[dict, str]:
 def id_of(meta: dict) -> str:
     """和网站算短链接的办法一样：没写 abbrlink 就用标题的 crc32。"""
     given = meta.get("abbrlink")
-    return str(given) if given is not None else format(zlib.crc32(str(meta.get("title", "")).encode()), "x")
+    return str(given) if given is not None and not locked(given) else format(zlib.crc32(str(meta.get("title", "")).encode()), "x")
 
 
 def image_kind(content: bytes) -> str | None:
@@ -88,10 +89,11 @@ def pinned(value) -> bool:
 
 def shown(meta: dict, sticky: str = "") -> dict:
     """给页面看的部分。密码不往外给，只说有没有。"""
+    pid, lock, why, meta = id_of(meta), locked(meta), wrong(meta), bare(meta)
     listed = {k: meta[k] if isinstance(meta.get(k), list) else [str(meta[k])] if meta.get(k) else [] for k in ("tags", "categories")}
-    return {"id": id_of(meta), "title": str(meta.get("title", "")), "date": tidy_date(meta.get("date")), "updated": tidy_date(meta.get("updated")),
+    return {"id": pid, "title": str(meta.get("title", "")), "date": tidy_date(meta.get("date")), "updated": tidy_date(meta.get("updated")),
             "description": str(meta.get("description") or ""), "project": str(meta.get("project") or ""), **listed,
-            "locked": bool(meta.get("password")), "hidden": meta.get("draft") is True, "sticky": bool(sticky) and pinned(meta.get(sticky))}
+            "locked": lock, "warn": why, "hidden": meta.get("draft") is True, "sticky": bool(sticky) and pinned(meta.get(sticky))}
 
 
 class Desk:
@@ -157,7 +159,7 @@ class Desk:
             return {k: now[k] for k in (*EDITABLE, "hidden", *(["sticky"] if sticky else []))}
         out = {k: now[k] for k in PAGE_KEYS}
         if kind := self._kind(db, pid, meta):
-            out |= {"type": kind.type, "hidden": now["hidden"], "fields": kinds.seen(kind, meta, self._pictures)}
+            out |= {"type": kind.type, "hidden": now["hidden"], "fields": kinds.seen(kind, bare(meta), self._pictures)}
         return out
 
     def _read(self, db: Session) -> tuple[dict[str, tuple[str, dict, str, str]], dict[str, str]]:
@@ -170,7 +172,7 @@ class Desk:
                     meta, body = self._known[path][1], split(text)[1]
                 else:
                     meta, body = parse(text)
-                if not meta.get("password"):
+                if not locked(meta):
                     known[path] = mark, meta
                 out[id_of(meta)] = (path, meta, body, text)
             except Refused as e:
@@ -203,12 +205,12 @@ class Desk:
         for pid in [*files, *(d for d in drafts if d not in files)]:
             name = pid.removeprefix(PAGE)
             row = {"id": pid, "title": name, "description": "", "updated": "", "type": "", "order": None, "hidden": False,
-                   "published": pid in files, "edited": pid in drafts, "broken": False}
+                   "published": pid in files, "edited": pid in drafts, "broken": False, "warn": ""}
             try:
                 if pid in files:
                     meta = parse(words(files[pid]), True)[0]
                     row |= {k: v for k, v in shown(meta).items() if k in ("description", "updated", "hidden") or k == "title" and v}
-                    row |= {"type": meta.get("type"), "order": meta.get("order")}
+                    row |= {"type": meta.get("type"), "order": bare(meta).get("order"), "warn": wrong(meta, True)}
                 if row["edited"]:
                     kept = self._draft(drafts[pid])["meta"]
                     row |= {k: v for k, v in kept.items() if k in ("title", "description", "type", "hidden") and v != ""}
@@ -247,12 +249,13 @@ class Desk:
 
     def entries(self, db: Session, query: str = "") -> list[dict]:
         (files, bad), drafts = self._read(db), {d.id: d for d in db.scalars(select(Draft).where(~Draft.id.startswith(PAGE)))}
-        blank = {"title": "", "date": "", "updated": "", "description": "", "project": "", "tags": [], "categories": [], "locked": False, "hidden": False, "sticky": False}
+        plain = {"locked": False, "warn": "", "hidden": False, "sticky": False, "updated": ""}
+        blank = {"title": "", "date": "", "description": "", "project": "", "tags": [], "categories": [], **plain}
         names = {path: path.rsplit("/", 1)[1] for path in bad}
         out = [{**blank, "id": path, "title": names[path], "published": True, "edited": False, "unread": why}
                for path, why in bad.items() if query.casefold() in names[path].casefold()]
         for pid in files.keys() | drafts.keys():
-            row = shown(files[pid][1], self.sticky) if pid in files else {"id": pid, "locked": False, "hidden": False, "sticky": False, "updated": ""}
+            row = shown(files[pid][1], self.sticky) if pid in files else {"id": pid, **plain}
             text = files[pid][2] if pid in files else ""
             if pid in drafts:
                 try:
@@ -279,7 +282,8 @@ class Desk:
             kept["meta"] = self._full(pid, kept["meta"], live and live["meta"])
         meta = (kept or live)["meta"]
         kind = self._kind(db, pid, meta)
-        return {"id": pid, "type": kind and kind.model_dump(), "locked": bool(found and found[1].get("password")), "live": live, "draft": kept, "base": row.base if row else now,
+        lock = {"locked": locked(found[1]), "warn": wrong(found[1], pid.startswith(PAGE))} if found else {"locked": False, "warn": ""}
+        return {"id": pid, "type": kind and kind.model_dump(), **lock, "live": live, "draft": kept, "base": row.base if row else now,
                 "now": now, "rev": row.rev if row else 0, "stale": bool(row and row.base != now),
                 "images": list(db.scalars(select(DraftImage.name).where(DraftImage.post_id == pid)))}
 
@@ -406,6 +410,8 @@ class Desk:
             raise Refused(f"网站的 {kinds.FILE} 里没有这种页面了，先不能发布")
         if found:
             path, old, _, text = found
+            if why := wrong(old, pid.startswith(PAGE)):
+                raise Refused(why)
             before = shown(old, sticky)
             changes = {k: meta[k] or None for k in EDITABLE if k in meta and meta[k] != before[k]}
             if meta.get("hidden", before["hidden"]) != before["hidden"]:
@@ -416,7 +422,7 @@ class Desk:
                 changes["updated"] = self.now(at)[:10]
             if kind:
                 changes |= kinds.changed(kind, old, meta.get("fields", {}), self._pictures)
-            front = edit_map(split(text)[0], changes)
+            front = quoted(edit_map(split(text)[0], changes), "password")
         elif pid.startswith(PAGE) and (row.base or "type" in meta and not kind):
             raise Refused("网站里已经没有这一页了")
         elif pid.startswith(PAGE):
@@ -429,6 +435,11 @@ class Desk:
                 path = path.removesuffix(".md") + f" {pid}.md"
             front = edit_map("", {"title": meta["title"], "date": meta["date"], "abbrlink": pid, **{k: meta[k] for k in EDITABLE[2:] if meta[k]},
                                   **({"draft": True} if meta.get("hidden") else {}), **({sticky: True} if sticky and meta.get("sticky") else {})})
+        fresh = load(front)
+        if why := wrong(fresh, pid.startswith(PAGE)):  # 说明里新写了一行 password: 的，网站也会停下
+            raise Refused(why)
+        if locked(fresh) and times(front, "password") != 1:
+            raise Refused("这篇的 password 要单独写一行，只写一遍")
         return row, path, text if found else "", f"---\n{front}---\n{body}"
 
     def changes(self, db: Session, pid: str) -> dict:
