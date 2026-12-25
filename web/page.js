@@ -144,8 +144,8 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
       ]),
       s.history && h('section', { class: 'sheet' }, [s.history.length ? h('ul', s.history.map(x => k.row(x.id, stamp(x.at), x.title, k.act('换回这份', async () => { await editor.restore(x.id); k.say('换回来了，刚才那份也留着') })))) : k.none('还没有以前的样子'), k.button('收起', () => { s.history = null })]),
       text('标题', meta.title, v => { meta.title = v }, { id: 'f-title', maxlength: 200 }),
-      'sticky' in meta && h('label', [h('input', { type: 'checkbox', checked: meta.sticky, onChange: e => { meta.sticky = e.target.checked; s.review = null; editor.touch() } }), '置顶']),
-      meta.type && h('label', [h('input', { type: 'checkbox', checked: !!meta.hidden, onChange: e => { meta.hidden = e.target.checked; s.review = null; editor.touch() } }), '停用，网站上先不放这一页']),
+      'sticky' in meta && h('label', [h('input', { type: 'checkbox', role: 'switch', checked: meta.sticky, onChange: e => { meta.sticky = e.target.checked; s.review = null; editor.touch() } }), '置顶']),
+      meta.type && h('label', [h('input', { type: 'checkbox', role: 'switch', checked: !meta.hidden, onChange: e => { meta.hidden = !e.target.checked; s.review = null; editor.touch() } }), '放在网站上']),
       !meta.date && text('简介', meta.description ?? '', v => { meta.description = v }, { maxlength: 500 }),
       post.type?.fields.length > 0 && meta.fields && h('section', { class: 'sheet', 'aria-label': post.type.name }, [h('h3', post.type.name), post.type.help && h('p', post.type.help),
         ...post.type.fields.map(f => say(k, sheetBox, f, meta.fields[f.key], v => { if (post !== editor.s.post) return; post.meta.fields[f.key] = v; s.review = null; editor.touch() }, false, meta.fields))]),
@@ -154,7 +154,7 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
         meta.categories && text('分类，用 / 隔开', s.cats, v => { s.cats = v; meta.categories = cut(v, '/') }, { list: 'cats' }), meta.categories && h('datalist', { id: 'cats' }, posts.categories().map(c => h('option', { key: c, value: c }))),
         meta.tags && text('标签，用逗号隔开', s.tags, v => { s.tags = v; meta.tags = cut(v, /[,，、]/) }),
         text('摘要', meta.description ?? '', v => { meta.description = v }, { maxlength: 500 }),
-        meta.tags && h('label', [h('input', { type: 'checkbox', checked: !!meta.hidden, onChange: e => { meta.hidden = e.target.checked; editor.touch() } }), '网站上先不显示'])]),
+        meta.tags && h('label', [h('input', { type: 'checkbox', role: 'switch', checked: !meta.hidden, onChange: e => { meta.hidden = !e.target.checked; editor.touch() } }), '在网站上显示'])]),
       h('div', { class: 'acts tools', role: 'toolbar', 'aria-label': '排版' }, [...TOOLS.map(([kind, name]) => h('button', { type: 'button', onClick: () => tool(k, kind) }, name)), h('label', { class: 'file' }, ['图片', h('input', { type: 'file', accept: 'image/*', disabled: s.busy, onChange: addPicture(k) })]), preview && k.button('预览', () => { s.look = !s.look; paint() }, { class: 'see', 'aria-pressed': s.look })]),
       h('textarea', { id: 'f-body', class: 'body', onKeydown: e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); tool(k, 'b') } }, 'aria-label': '正文', spellcheck: false, placeholder: '写点什么', value: post.body, onInput: typed(v => { post.body = v }) }),
       post.saved && k.sure('discard', fresh ? '删除草稿' : '放弃改动', fresh ? '删掉后找不回来' : '会回到已发布的样子', fresh ? '删除' : '放弃', async () => { await editor.discard(); posts.forget(); if (!editor.s.post) await load(); k.say(fresh ? '草稿删掉了' : '改动放弃了') })
@@ -221,7 +221,7 @@ export const createPage = (host, { store = createStore(host), tabs, path, previe
   const say = (k, box, item, now, set, odd, row = {}) => {
     const { kind } = item, type = e => set(e.target.value), name = item.must ? `${item.name}，要填` : item.name
     const notes = [item.help, odd && h('b', { class: 'bad' }, '网站里现在写的不合要求，在这里填一个换掉它')].filter(Boolean).map(t => h('small', t))
-    if (kind === 'switch') return h('label', [h('input', { type: 'checkbox', checked: now ?? item.default === true, onChange: e => set(e.target.checked) }), name, notes])
+    if (kind === 'switch') return h('label', [h('input', { type: 'checkbox', role: 'switch', checked: now ?? item.default === true, onChange: e => set(e.target.checked) }), name, notes])
     if (kind === 'pixels') return h('div', { class: 'pic' }, [h('small', name), h(Paint, { name: item.name, art: now, color: row[item.color], size: item.size, onDraw: set }), notes])
     if (kind === 'image') return h('div', { class: 'pic' }, [h('small', name), now && (box.src(now) ? h('img', { src: box.src(now), alt: item.name }) : h('p', { class: 'none' }, '有图，这里读不到')),
       h('div', { class: 'acts' }, [h('label', { class: 'file' }, [now ? '换一张' : '选一张', h('input', { type: 'file', accept: 'image/*', 'aria-label': item.name, disabled: k.s.busy, onChange: pick(k, set, box.take) })]), now && k.button('去掉', () => set(null))]), notes])
