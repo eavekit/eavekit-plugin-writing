@@ -363,3 +363,5 @@ pytest && (cd web && node --test)
 ```
 
 [怎么测](https://github.com/eavekit/eavekit/blob/main/docs/test-a-plugin.md) · [怎么发版](https://github.com/eavekit/eavekit/blob/main/docs/release.md)
+
+许可证：[Apache-2.0](LICENSE)。
