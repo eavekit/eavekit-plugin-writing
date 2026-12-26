@@ -50,11 +50,11 @@ def test_read_and_save(words):
 
 
 @pytest.mark.parametrize("key, value, why", [
-    ("notice", "字" * 41, "内容：最多 40 个字"), ("notice", "a\x1b[31m", "看不见"), ("notice", True, "要写文字"), ("notice_link", "两\n行", "只能写一行"),
+    ("notice", "字" * 41, "内容：最多 40 个字"), ("notice", "a\x1b[31m", "不可见"), ("notice", True, "要写文字"), ("notice_link", "两\n行", "只能写一行"),
     ("notice_on", "yes", "只能是开或关"), ("notice_url", "//evil.com", "开头"), ("notice_url", "javascript:alert(1)", "开头"), ("notice_url", "/\\evil.com", "开头"),
     ("notice_url", "https://a b", "开头"),
     ("notice_url", "/a\\b", "开头"), ("notice_url", "https:///a", "开头"), ("notice_from", "2026-02-30", "真有这一天"), ("notice_from", "20261225", "真有这一天"),
-    ("hints", ["一", "一二三四五六"], "最多 5 个字"), ("hints", ["一"] * 51, "最多 50 句"), ("tint", "red", "#6f86ea"), ("face", "怒", "挑"), ("other", "改掉", "没有这一项")])
+    ("hints", ["一", "一二三四五六"], "最多 5 个字"), ("hints", ["一"] * 51, "最多 50 句"), ("tint", "red", "#6f86ea"), ("face", "怒", "挑"), ("other", "改掉", "没有此项")])
 def test_wrong_ones_are_not_saved(words, key, value, why):
     for check in (0, 1):
         got = words.put(check, **{key: value})
@@ -98,7 +98,7 @@ def test_hand_written_and_missing(words):
 def test_wrong_form_says_so(words, form):
     (words.root / "data/words.form.yml").write_text(form, "utf-8")
     got = words.admin.get(URL)
-    assert got.status_code == 422 and "words.form.yml 写得不对" in got.json()["detail"]
+    assert got.status_code == 422 and "words.form.yml 格式错误" in got.json()["detail"]
 
 
 def test_who_may(words):

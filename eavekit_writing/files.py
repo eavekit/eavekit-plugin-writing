@@ -22,12 +22,12 @@ def version(content: bytes | None) -> str:
 
 class Changed(Refuse):
     def __init__(self):
-        super().__init__("这份内容在别处改过了，先看看新的再存", 409)
+        super().__init__("内容已在别处更新，请查看最新内容后再保存", 409)
 
 
 class Missing(Refuse):
     def __init__(self):
-        super().__init__("没找到", 404)
+        super().__init__("内容不存在", 404)
 
 
 class Refused(Refuse):
@@ -39,4 +39,4 @@ class Refused(Refuse):
 
 class Broken(Refuse):
     def __init__(self):
-        super().__init__("这篇草稿解不开，只能丢弃", 500)
+        super().__init__("草稿无法解密，只能放弃", 500)

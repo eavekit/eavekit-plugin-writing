@@ -56,9 +56,9 @@ def read(text: str | None) -> dict[str, Type]:
     try:
         out = TypeAdapter(list[Type]).validate_python(load(text or "") or [])
     except ValidationError as e:
-        raise Refused(f"网站仓库里的 {FILE} 写得不对，{told(e)}") from e
+        raise Refused(f"网站仓库里的 {FILE} 格式错误，{told(e)}") from e
     if len({t.type for t in out}) != len(out):
-        raise Refused(f"网站仓库里的 {FILE} 写得不对，有一种写了两次")
+        raise Refused(f"网站仓库里的 {FILE} 格式错误，有一种写了两次")
     return {t.type: t for t in out}
 
 

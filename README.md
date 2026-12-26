@@ -2,7 +2,7 @@
 
 # 写作
 
-在后台写文章，一停手草稿就存好了。文章的正本一直是网站里的 Markdown，点发布才写过去。
+编辑文章和网站资料，自动保存草稿，确认后发布。文章始终以网站仓库中的 Markdown 为准，确认发布后才写入。
 
 ## 做什么
 
@@ -50,7 +50,7 @@ const facts = createPage(host, { store, path: '/data', tabs: ['desk'], preview, 
 - `tabs` 是这一页放哪几栏：`posts`、`images`、`desk`（资料的目录，表单、单页都从里面打开，单页也在那一页写）。不要目录、想平铺的，写 `pages`、`data`、`forms`。都不写就是一页全放。分成两页的用同一个 `store`，写了 `path`，要去的那页没开着会用 `host.go` 过去。
 - `preview(文章)` 返回正文排好的 HTML，或者它的 Promise，标题和日期不用管。页面原样放进去，脚本这些要先去掉。
 - `picture(图片)` 返回缩略图的地址，图片有 `path` 和 `url`。不给就没有缩略图。
-- `createSays(store)` 是操作记录里每种动作的说法：`{ 动作: 记录 => 一句话 }`。
+- `createSays(store)` 是操作日志里每种动作的说法：`{ 动作: 记录 => 一句话 }`。
 - 每次发布、删图、换图以后，站点有 `host.emit` 就收到 `site.published`。
 - 只要默认那一页的，`writing(host, { store, preview, picture })` 也行。
 
@@ -132,7 +132,7 @@ rows:
   items: [links]
 ```
 
-没写到的归到“别的”，不会找不着；写了网站里没有的，后台会说。
+没写到的归到“其他”，不会找不着；写了网站里没有的，后台会说。
 
 一条就是一整个东西的，像项目，在它的表单里写 `each`，和 `rows` 一起用：
 
@@ -191,18 +191,18 @@ rows:
 | 键 | 名字 | 默认 | 说明 |
 |---|---|---|---|
 | `writing_folder` | 网站文件夹 | 空 | 装了发布插件就不用填 |
-| `writing_posts` | 文章在哪 | `content/posts` | |
-| `writing_pages` | 单页在哪 | `content/pages` | 关于、更新记录这些 |
-| `writing_images` | 文章图片的网址 | `assets/image/posts` | 文件放在 `public/` 下面同样的位置 |
-| `writing_data` | 资料在哪 | `data` | 友链、项目、奖项、节点，和网站文字这些表单的 `.yml` 文件 |
-| `writing_sticky` | 置顶的字段 | `sticky` | 写在文章开头，网站认哪个就填哪个，空着就没有置顶 |
-| `writing_hours` | 时区 | 8 | 比世界时早几小时，写日期用，-12 到 14 |
+| `writing_posts` | 文章目录 | `content/posts` | |
+| `writing_pages` | 单页目录 | `content/pages` | 例如“关于”“更新记录” |
+| `writing_images` | 图片地址 | `assets/image/posts` | 文件放在 `public/` 下面同样的位置 |
+| `writing_data` | 资料目录 | `data` | 友链、项目、奖项、节点，和网站文字这些表单的 `.yml` 文件 |
+| `writing_sticky` | 置顶字段 | `sticky` | 文章元信息中的字段名，与网站保持一致；留空则不支持置顶 |
+| `writing_hours` | 时区 | 8 | 与 UTC 的时差（小时），用于生成日期，-12 到 14 |
 
 ## 权限
 
 | 键 | 能做什么 | 建议给谁 |
 |---|---|---|
-| `writing:edit` | 写文章和改资料 | 站长 |
+| `writing:edit` | 编辑文章和资料 | 站长 |
 
 ## 接口
 
@@ -223,7 +223,7 @@ rows:
 | `POST /admin/pages` | `writing:edit` | 新建一页特殊类型的：`type`、`title`、`name` 文件名。先是草稿。`type` 空着只能建 `each` 里某一条的正文 |
 | `GET /admin/images` | `writing:edit` | 文章里的图片，多大，谁在用，哪几份没读到 |
 | `POST /admin/images/remove` | `writing:edit` | 删掉没人用的图，一次最多 100 张。有哪份内容没读到就先不让删 |
-| `POST /admin/images/replace` | `writing:edit` | 换一张图，格式要一样，网址不变 |
+| `POST /admin/images/replace` | `writing:edit` | 更换图片，格式要一样，网址不变 |
 | `GET /admin/data/{name}` | `writing:edit` | 读一份资料 |
 | `POST /admin/data/{name}` | `writing:edit` | 写一份资料，带 `check=1` 只看改动 |
 | `GET /admin/desk` | `writing:edit` | 资料的目录：分好的组、各样现在怎样、哪些收在别人里面。带 `q` 就多一份找到的 `found` |
@@ -246,6 +246,12 @@ rows:
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.19
+
+后台的按钮、提示、报错和设置名换成软件里通行的说法，例如“换回这份”改成“恢复此版本”，“再改改”改成“继续编辑”。设置的键、存着的值和接口都没有变，不用重新填。
+
+最低要求没有变，没有升级步骤，能直接退回 0.2.18。
 
 ### 0.2.18
 

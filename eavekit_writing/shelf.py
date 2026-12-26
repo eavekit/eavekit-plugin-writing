@@ -1,4 +1,4 @@
-"""资料的目录：网站能改的都在哪。怎么分组、谁在前由网站仓库里的 desk.yml 说，没写到的归到“别的”，不会找不着。"""
+"""资料的目录：网站能改的都在哪。怎么分组、谁在前由网站仓库里的 desk.yml 说，没写到的归到“其他”，不会找不着。"""
 from dataclasses import dataclass, field
 from typing import Annotated, Any
 
@@ -42,13 +42,13 @@ class Book:
         return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
 
     def note(self, group: str = "") -> str:
-        """现在怎么样，一眼能看到的：关着、几条、开着。"""
+        """现在怎么样，一眼能看到的：已关闭、几条、已开启。"""
         fields = [f for g in self.form.groups if group in ("", g.group) for f in g.fields] if self.form else []
         lists, switch = [f for f in fields if f.kind == "list"], fields[0] if fields and fields[0].kind == "switch" else None
         on = switch and (value if isinstance(value := self.now.get(switch.key), bool) else switch.default is True)
         if switch and not on:
-            return "关着"
-        return f"{len(self.rows(lists[0].key))} 条" if len(lists) == 1 else "开着" if switch else ""
+            return "已关闭"
+        return f"{len(self.rows(lists[0].key))} 条" if len(lists) == 1 else "已开启" if switch else ""
 
 
 def _cut(text: str, q: str) -> str:
@@ -70,7 +70,7 @@ class Shelves:
                 form, _, _, _, now = self.forms.now(db, x["name"])
                 out[x["name"]] = Book(title=x["title"], form=form, now=now)
             except (Refused, Missing) as e:
-                out[x["name"]] = Book(title=x["title"], unread=getattr(e, "why", "") or "没读到")
+                out[x["name"]] = Book(title=x["title"], unread=getattr(e, "why", "") or "读取失败")
         for name, (title, _) in self.data.items():  # 网站没放表单的，用自带的
             if name not in out:
                 try:
@@ -102,7 +102,7 @@ class Shelves:
             text = self.desk._data(db, FILE)[1]
             return TypeAdapter(list[Shelf]).validate_python(load(text or "") or []), ""
         except ValidationError as e:
-            return [], f"网站仓库里的 {FILE}.yml 写得不对，{told(e)}"
+            return [], f"网站仓库里的 {FILE}.yml 格式错误，{told(e)}"
         except Refused as e:
             return [], f"网站仓库里的 {FILE}.yml：{e.why}"
 
@@ -116,18 +116,18 @@ class Shelves:
             if go.startswith(PAGE):
                 if not (p := pages.get(go)):
                     return None
-                got = {"name": p["title"], "note": "读不出来" if p.get("unread") or p["broken"] else "，".join(x for x in (
-                    p["warn"] and "密码要改", p["hidden"] and "停用", "草稿" if not p["published"] else p["edited"] and "有改动") if x), "unread": p.get("unread", "")}
+                got = {"name": p["title"], "note": "无法读取" if p.get("unread") or p["broken"] else "，".join(x for x in (
+                    p["warn"] and "密码格式有误", p["hidden"] and "停用", "草稿" if not p["published"] else p["edited"] and "已修改") if x), "unread": p.get("unread", "")}
             elif go.startswith(TYPE):
                 if not (t := types.get(go.removeprefix(TYPE))):
                     return None
                 mine = [p["id"] for p in pages.values() if p["type"] == t["type"]]
                 used.update(mine)
-                got = {"name": t["name"], "note": f"{len(mine)} 页" if mine else "还没有", "unread": ""}
+                got = {"name": t["name"], "note": f"{len(mine)} 页" if mine else "暂无", "unread": ""}
             else:
                 if not (book := books.get(name)) or group and not (book.form and any(g.group == group for g in book.form.groups)):
                     return None
-                got = {"name": group or book.title, "note": "读不出来" if book.unread else book.note(group) if book.form else f"{len(book.rows('rows'))} 条", "unread": book.unread}
+                got = {"name": group or book.title, "note": "无法读取" if book.unread else book.note(group) if book.form else f"{len(book.rows('rows'))} 条", "unread": book.unread}
             used.add(go)
             return {"go": go, **got, **({"name": entry.name} if entry.name else {})}
 
@@ -154,7 +154,7 @@ class Shelves:
             return mine, [*(TYPE + t for t in types if TYPE + t not in used), *(pid for pid, p in pages.items() if pid not in used and pid not in inside and not p["type"])]
 
         mine, papers_left = rest()
-        for name, some in [("别的", mine + papers_left)] if shelves else [("网站内容", mine), ("页面", papers_left)]:
+        for name, some in [("其他", mine + papers_left)] if shelves else [("网站内容", mine), ("页面", papers_left)]:
             if items := [got for go in some if (got := one(Entry(go=go)))]:
                 out.append({"name": name, "fold": False, "items": items})
         if lost:

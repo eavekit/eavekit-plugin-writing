@@ -80,7 +80,7 @@ def _text(value, most: int, long: bool = False) -> str:
         raise ValueError("要写文字")
     value = value.replace("\r\n", "\n").strip("\n") if long else value.strip()
     if ODD.search(value) or not long and re.search(r"[\n\t]", value):
-        raise ValueError("里面有看不见的符号，删掉再存" if long else "只能写一行，也不能有看不见的符号")
+        raise ValueError("内容包含不可见字符，请删除后保存" if long else "只能写一行，也不能有看不见的符号")
     if len(value) > most:
         raise ValueError(f"最多 {most} 个字，现在 {len(value)} 个")
     return value if value.strip() else ""
@@ -183,7 +183,7 @@ def put(fields: dict[str, Item], old: dict, new: dict, images: Images) -> dict:
             out[key] = fresh
     for key, item in fields.items():
         if item.must and out.get(key) is None:
-            raise ValueError(f"{item.name}要填")
+            raise ValueError(f"{item.name}为必填项")
     in_order(fields, out)
     return out if old else {key: out[key] for key in fields if key in out}
 
@@ -196,13 +196,13 @@ def put_rows(item: Item, old: list[dict], new, images: Images) -> list[dict] | N
     for i, row in enumerate(listed(new), 1):
         at, given = row.get("at"), {k: v for k, v in row.items() if k != "at"}
         if given.keys() - fields.keys() or at is not None and not (type(at) is int and 0 <= at < len(old)):
-            raise ValueError("和网站的对不上，刷新再来")
+            raise ValueError("内容与网站不一致，请刷新后重试")
         try:
             out.append(put(fields, old[at] if at is not None else {}, given, images))
         except ValueError as e:
             raise ValueError(f"第 {i} 条的{e}") from e
         if not out[-1]:
-            raise ValueError(f"第 {i} 条是空的，填上或者删掉")
+            raise ValueError(f"第 {i} 条为空，请填写或删除")
     return out or None
 
 

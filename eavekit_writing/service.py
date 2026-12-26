@@ -40,7 +40,7 @@ def words(content: bytes | None) -> str | None:
 def split(text: str) -> tuple[str, str]:
     hit = FRONT.match(text)
     if not hit:
-        raise Refused("文章开头没有 --- 包着的信息")
+        raise Refused("文章开头缺少以 --- 包围的元信息")
     return hit.group(1), text[hit.end():]
 
 
@@ -51,7 +51,7 @@ def parse(text: str | None, page: bool = False) -> tuple[dict, str]:
     front, body = split(text)
     meta = load(front, 1)
     if not isinstance(meta, dict) or not page and not (meta.get("title") or meta.get("abbrlink")):
-        raise Refused("开头的信息里没有标题")
+        raise Refused("文章元信息缺少标题")
     return meta, body
 
 
@@ -109,7 +109,7 @@ class Desk:
         """文章开头用哪个字段写置顶，空着就是网站没有置顶。"""
         name = self.set("sticky").strip()
         if name and (name in TAKEN or not FIELD.fullmatch(name)):
-            raise Refuse("设置里“置顶的字段”不能用这个名字，换成 sticky 这样的英文名", 503)
+            raise Refuse("设置中的“置顶字段”不能使用此名称，请改用 sticky 等英文名称", 503)
         return name
 
     @property
@@ -123,9 +123,9 @@ class Desk:
         if found and found.on:
             return found
         if any("content" in b.plugin.provides for b in self.kit.broken.values()):  # 不能绕开排队，直接写到服务器上
-            raise Refuse("发布插件没启动，先不能读写文章", 503)
+            raise Refuse("发布插件未启动，暂时无法读写文章", 503)
         if not (folder := self.set("folder")):
-            raise Refuse("没有地方放文章，装上发布插件并填好仓库，或者填 writing_folder", 503)
+            raise Refuse("未配置文章存储位置，请安装发布插件并填写仓库，或填写 writing_folder", 503)
         return FolderStore(folder, self._lock)
 
     def now(self, at: int | None = None) -> str:
@@ -298,12 +298,12 @@ class Desk:
     def new_page(self, db: Session, kind: str, title: str, name: str) -> str:
         """新建一页。kind 是哪种特殊类型，空着是普通的单页。文件名定了就不能改，网址要用它。"""
         if kind and kind not in self.types(db):
-            raise Refused("网站没有这种页面")
+            raise Refused("网站中没有此页面类型")
         if not kinds.FILE_NAME.fullmatch(name):
             raise Refused("文件名用小写字母、数字和横线，横线不放在头尾")
         pid = PAGE + name
         if self._hold(db, pid) or self.store.read(db, f"{self.set('pages')}/{name}.md") is not None:
-            raise Refused(f"已经有 {name} 这一页了，换个文件名")
+            raise Refused(f"已经有 {name} 页面，请更换文件名")
         self._keep(db, None, pid, "", {"meta": {"title": title, "description": "", **({"type": kind, "hidden": False, "fields": {}} if kind else {})}, "body": ""})
         return pid
 
@@ -403,10 +403,10 @@ class Desk:
         kept = self._draft(row)
         sticky, meta, body = self.sticky, kept["meta"], kept["body"].replace("\r\n", "\n")
         if not meta["title"].strip() and not (found and pid.startswith(PAGE) and not found[1].get("title")) or not body.strip():  # 单页原来就没标题的不逼着写
-            raise Refused("标题和正文都要写")
+            raise Refused("标题和正文不能为空")
         body, kind = body if body.endswith("\n") else body + "\n", self._kind(db, pid, found[1] if found else meta)
         if "fields" in meta and not kind:
-            raise Refused(f"网站的 {kinds.FILE} 里没有这种页面了，先不能发布")
+            raise Refused(f"网站的 {kinds.FILE} 中已没有此页面类型，无法发布")
         if found:
             path, old, _, text = found
             if why := wrong(old, pid.startswith(PAGE)):
@@ -423,7 +423,7 @@ class Desk:
                 changes |= kinds.changed(kind, old, meta.get("fields", {}), self._pictures)
             front = quoted(edit_map(split(text)[0], changes), "password")
         elif pid.startswith(PAGE) and (row.base or "type" in meta and not kind):
-            raise Refused("网站里已经没有这一页了")
+            raise Refused("网站中已没有此页面")
         elif pid.startswith(PAGE):
             path = f"{self.set('pages')}/{pid.removeprefix(PAGE)}.md"
             front = edit_map("", {"title": meta["title"], "type": kind and kind.type, "description": meta.get("description") or None,
@@ -478,7 +478,7 @@ class Desk:
         path = f"{self.set('data')}/{name}.yml"
         content = self.store.read(db, path)
         if content is not None and words(content) is None:
-            raise Refused("这个文件不是 UTF-8 编码，在仓库里转好再来")
+            raise Refused("文件不是 UTF-8 编码，请在仓库中转换后重试")
         return path, words(content), version(content)
 
     def data(self, db: Session, name: str) -> dict:

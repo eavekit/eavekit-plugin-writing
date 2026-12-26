@@ -202,9 +202,9 @@ def test_only_changed_lines_move(desk):
 
 def test_new_post(desk):
     pid = desk.admin.post("/admin/posts", json={"title": "a/b: 新的?"}).json()["id"]
-    assert desk.admin.get("/admin/posts").json()["items"][0]["id"] == pid  # 没发布的排最前
+    assert desk.admin.get("/admin/posts").json()["items"][0]["id"] == pid  # 未发布排最前
     assert publish(desk, f"/admin/posts/{pid}").status_code == 422
-    edit(desk, pid, {"tags": ["C++", "2024", "yes"]}, "写点什么")
+    edit(desk, pid, {"tags": ["C++", "2024", "yes"]}, "输入正文")
     path = publish(desk, f"/admin/posts/{pid}").json()["path"]
     assert path == "content/posts/a b  新的.md"
     meta = load((desk.root / path).read_text("utf-8").split("---\n")[1])

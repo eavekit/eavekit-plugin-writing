@@ -85,7 +85,7 @@ def test_open_and_change(typed):
 
 
 @pytest.mark.parametrize("fields, why", [
-    ({"repo": ""}, "仓库要填"), ({"repo": "javascript:1"}, "仓库：要以"), ({"since": "2025-13"}, "从什么时候：要写成"), ({"until": "2024-12"}, "不能早于"),
+    ({"repo": ""}, "仓库为必填项"), ({"repo": "javascript:1"}, "仓库：要以"), ({"since": "2025-13"}, "从什么时候：要写成"), ({"until": "2024-12"}, "不能早于"),
     ({"order": "一"}, "排第几：要写整数"), ({"order": "1.5"}, "要写整数"), ({"cover": "https://evil.com/a.png"}, "头图：图片要放在"),
     ({"cover": "/assets/image/posts/../../a.png"}, "图片要放在"), ({"top": "是"}, "只能是开或关")])
 def test_draft_keeps_anything_publish_does_not(typed, fields, why):
@@ -104,7 +104,7 @@ def test_hand_written_stays(typed):
 
 
 def test_new_page(typed):
-    for more, why in (({"type": "nope"}, "没有这种"), ({"name": "A b"}, "小写字母"), ({"name": "../x"}, "小写字母"), ({"name": "a-"}, "小写字母"), ({"name": "algo"}, "已经有")):
+    for more, why in (({"type": "nope"}, "没有此页面"), ({"name": "A b"}, "小写字母"), ({"name": "../x"}, "小写字母"), ({"name": "a-"}, "小写字母"), ({"name": "algo"}, "已经有")):
         got = typed.new(**more)
         assert got.status_code == 422 and why in got.json()["detail"]
     assert typed.new().json()["id"] == "page:new-one" and typed.new().status_code == 422
@@ -112,7 +112,7 @@ def test_new_page(typed):
     row = next(p for p in typed.listed()["items"] if p["id"] == "page:new-one")
     assert (row["title"], row["type"], row["published"]) == ("新的", "project", False)
     edit(typed, "page:new-one", {"type": "play-ground"}, "你好\n")  # 类型定了就不听交来的
-    assert "仓库要填" in publish(typed, url).json()["detail"]
+    assert "仓库为必填项" in publish(typed, url).json()["detail"]
     image = typed.admin.post(f"{url}/images", content=PNG).json()
     typed.fill("page:new-one", repo="/a", cover=image["url"])
     if hasattr(typed.kit.plugins[-1].desk.store, "listing"):  # 草稿里挂着的也算在用
@@ -150,7 +150,7 @@ def test_groups_and_order(typed):
     typed.types.unlink()
     got = typed.listed()
     assert got["types"] == [] and "fields" not in typed.open()["live"]["meta"]
-    assert "没有这种页面了" in publish(typed, typed.url).json()["detail"]  # 草稿里填好的不会不声不响丢掉
+    assert "没有此页面类型" in publish(typed, typed.url).json()["detail"]  # 草稿里填好的不会不声不响丢掉
     assert typed.new().status_code == 422
 
 
@@ -160,7 +160,7 @@ def test_groups_and_order(typed):
 def test_wrong_types_say_so(typed, bad):
     typed.types.write_text(bad, "utf-8")
     got = typed.listed()
-    assert "types.yml 写得不对" in got["unread"] and len(got["items"]) == 3
+    assert "types.yml 格式错误" in got["unread"] and len(got["items"]) == 3
     assert typed.admin.get("/admin/posts/page:about").status_code == 200 and typed.admin.get(typed.url).status_code == 422
 
 
@@ -201,7 +201,7 @@ def test_whole_file_is_a_list(desk):  # noqa: F811
 def test_wrong_whole_lists(desk, bad):  # noqa: F811
     (desk.root / "data/awards.form.yml").write_text(bad, "utf-8")
     got = desk.admin.get("/admin/forms/awards")
-    assert got.status_code == 422 and "写得不对" in got.json()["detail"] and "validation error" not in got.text
+    assert got.status_code == 422 and "格式错误" in got.json()["detail"] and "validation error" not in got.text
     assert json.loads(desk.admin.get("/admin/forms").text)["items"][0]["unread"]
 
 

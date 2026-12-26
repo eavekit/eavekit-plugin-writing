@@ -73,14 +73,14 @@ export const createStore = (host, { failed, clash, reactive = x => x } = {}) => 
         const name = TOP.includes(which) ? '' : which.replace(/^form:/, ''), { form } = desk.parts(name)
         await desk.load()
         if (form) await forms.load()
-        if (form && !(form in desk.s.inside) && !desk.name(form) && !forms.s.items.some(x => x.name === form)) throw new Error('网站里没有这份内容')
+        if (form && !(form in desk.s.inside) && !desk.name(form) && !forms.s.items.some(x => x.name === form)) throw new Error('网站中没有此内容')
         desk.s.at = desk.s.inside[name] ?? name
         tab = 'desk'
       } else if (!TOP.includes(which)) {
         const name = which.replace(/^form:/, '')
         await forms.load()
         if (forms.s.items.some(x => x.name === name)) tab = `form:${name}`
-        else if (name in FILES) { data.s.tab = name; tab = 'data' } else throw new Error('网站里没有这份内容')
+        else if (name in FILES) { data.s.tab = name; tab = 'data' } else throw new Error('网站中没有此内容')
       }
       if (!forms.s.items.find(x => `form:${x.name}` === tab)?.unread) await load(tab)
       if (editor.s.post && pages.some(p => p.has(home(editor.s.post.id)) && p.has(tab))) { await editor.keep(); editor.s.post = null }
@@ -92,9 +92,9 @@ export const createStore = (host, { failed, clash, reactive = x => x } = {}) => 
 
 /** 操作记录里写作的动作怎么说：{ 动作: 记录 => 一句话 } */
 export const createSays = ({ posts, forms }) => ({
-  'post.new': () => '新建了一篇草稿', 'post.discard': () => '放弃了一份草稿', 'page.new': l => `新建了一页：${l.target.replace('page:', '')}`,
+  'post.new': () => '新建一篇草稿', 'post.discard': () => '放弃一份草稿', 'page.new': l => `新建单页：${l.target.replace('page:', '')}`,
   'post.publish': l => `发布${l.target.startsWith('page:') ? '单页' : '文章'}：${posts.s.pages?.find(p => p.id === l.target)?.title || posts.title(l.target) || l.target}`,
-  'image.remove': l => `删了 ${l.detail?.text ?? '几'} 张没用到的图片`, 'image.replace': () => '换了一张图片',
+  'image.remove': l => `删除 ${l.detail?.text ?? '若干'} 张未使用的图片`, 'image.replace': () => '更换一张图片',
   'words.save': () => '发布网站文字', 'form.save': l => `发布${forms.s.items.find(x => x.name === l.target)?.title || l.target || '网站内容'}`,
   'data.save': l => `发布资料：${FILES[l.target] || l.target}`
 })

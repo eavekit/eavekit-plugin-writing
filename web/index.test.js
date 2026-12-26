@@ -59,10 +59,10 @@ test('编辑器：翻回以前的，定时发布', async () => {
   await ed.restore(3)
   await ed.publish({ rev: 1 }, 99)
   assert.deepEqual(sent, [['/admin/posts/a/draft', '以前的'], ['/admin/posts/a/publish', 99]])
-  assert.equal(ed.s.post.note, '定好时间了')
+  assert.equal(ed.s.post.note, '已定时发布')
 })
 
-test('图片：挑出没人用的，删和换都带上看到的版本', async () => {
+test('图片：挑出未使用的，删和换都带上看到的版本', async () => {
   const sent = [], items = [{ path: 'public/甲 1.png', version: 'v', used: [] }, { path: 'b', version: 'w', used: [{ id: 'a' }] }]
   const api = { get: async () => ({ items, total: 9 }), post: async (...x) => { sent.push(x); return { queued: true } } }
   const images = createImages({ api })
@@ -88,7 +88,7 @@ test('资料：只发改过的那几种', async () => {
 })
 
 test('资料：网站里没有的那份不影响别的', async () => {
-  const api = { get: async path => { if (path.endsWith('projects')) throw Object.assign(new Error('没找到'), { status: 404 }); return { base: 'v', items: [] } } }
+  const api = { get: async path => { if (path.endsWith('projects')) throw Object.assign(new Error('未找到匹配的内容'), { status: 404 }); return { base: 'v', items: [] } } }
   const data = createData({ api })
   await data.load()
   assert.deepEqual([Object.keys(data.s.files).sort(), data.s.tab, data.dirty()], [['awards', 'links', 'moments'], 'links', []])
@@ -134,7 +134,7 @@ test('网站文字：只送改了的，发完记住新的版本，没发的不�
   const body = { base: 'v1', values: { on: true, note: '', link: '去' } }
   assert.deepEqual(sent, [['/admin/forms/words?check=1', body], ['/admin/forms/words', body]])
   assert.deepEqual([words.dirty(), words.s.base, words.s.odd], [[], 'v2', []])
-  api.get = async () => { throw Object.assign(new Error('没找到'), { status: 404 }) }
+  api.get = async () => { throw Object.assign(new Error('未找到匹配的内容'), { status: 404 }) }
   await words.load()
   assert.deepEqual(words.s.groups, [])
 })
@@ -151,7 +151,7 @@ test('表单：列表能改、能撤销，换回原样就不算改过，新图�
   undo()
   assert.deepEqual(box.dirty(), [])
   box.change('ways', l => { l[0].image = { new: 'iVBORw0' } })
-  assert.deepEqual([box.dirty(), box.src(box.s.values.ways[0].image), box.src('/a.png'), box.src('/没读到.png')], [['ways'], 'data:image/png;base64,iVBORw0', 'data:旧', ''])
+  assert.deepEqual([box.dirty(), box.src(box.s.values.ways[0].image), box.src('/a.png'), box.src('/读取失败.png')], [['ways'], 'data:image/png;base64,iVBORw0', 'data:旧', ''])
 })
 
 test('单页：按类型分组，新建后直接打开', async () => {
@@ -163,7 +163,7 @@ test('单页：按类型分组，新建后直接打开', async () => {
   await ed.createPage({ type: 'project', title: '丙', name: 'c' })
   assert.deepEqual([sent, ed.s.post.meta.title], [[['/admin/pages', { type: 'project', title: '丙', name: 'c' }]], '丙'])
   types[0].name = '单页'
-  assert.deepEqual(posts.groups().map(g => g.name), ['别的单页', '单页'])
+  assert.deepEqual(posts.groups().map(g => g.name), ['其他单页', '单页'])
   api.get = async () => ({ items: [{ id: 'page:a' }] }) // 旧的后端没有类型
   await posts.loadPages()
   assert.deepEqual(posts.groups().map(g => g.pages.length), [1])
@@ -186,7 +186,7 @@ const site = () => {
       : path.startsWith('/admin/forms/') ? { groups: [], values: { a: '1' }, odd: [], base: 'v' }
         : path.startsWith('/admin/data/') ? { items: [], base: 'v' } : path === '/admin/images' ? { items: [], total: 0, unread: [] }
           : path.startsWith('/admin/posts/') ? post() : { items: [] },
-    post: async path => path === '/admin/posts' ? post({ live: null, draft: { meta: { title: '没有标题' }, body: '' } }) : { rev: 1, queued: false }
+    post: async path => path === '/admin/posts' ? post({ live: null, draft: { meta: { title: '无标题' }, body: '' } }) : { rev: 1, queued: false }
   }
   return { host: { api, go: to => went.push(to), emit: name => { heard.push(name); throw new Error('听的那边坏了') } }, went, heard }
 }
@@ -232,7 +232,7 @@ test('一整套：没存的会说，发布了通知站点，那边出错也不�
   const says = createSays(store)
   assert.equal(says['form.save']({ target: 'sponsor' }), '发布赞助')
   assert.equal(says['data.save']({ target: 'awards' }), '发布资料：奖项')
-  assert.equal(says['image.remove']({ target: '', detail: { text: '3' } }), '删了 3 张没用到的图片')
+  assert.equal(says['image.remove']({ target: '', detail: { text: '3' } }), '删除 3 张未使用的图片')
 })
 
 test('项目：图标没重画就不动它的写法', () => {
