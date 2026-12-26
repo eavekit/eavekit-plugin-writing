@@ -54,7 +54,7 @@ const facts = createPage(host, { store, path: '/data', tabs: ['desk'], preview, 
 - 每次发布、删图、换图以后，站点有 `host.emit` 就收到 `site.published`。
 - 只要默认那一页的，`writing(host, { store, preview, picture })` 也行。
 
-要协议 0.1，SQLite 或 PostgreSQL 都行。
+要协议 0.1，SQLite、PostgreSQL、MySQL、MariaDB 都行。
 
 资料自带友链、项目、奖项、节点四种，字段在 `api.py`。网站的字段不一样，就传自己的，会换掉自带的：
 
@@ -246,6 +246,12 @@ rows:
 草稿留在表里，重新装上就回来。不再要了，先把草稿发布完，备份，再删这三张表。
 
 ## 升级记录
+
+### 0.2.18
+
+MySQL、MariaDB 也能用了，以前草稿改多了，存以前的样子时会出错。两个窗口同时存，在那上面也排队。别的没有变。
+
+要框架 0.1.25。没有升级步骤，能直接退回 0.2.17。
 
 ### 0.2.17
 

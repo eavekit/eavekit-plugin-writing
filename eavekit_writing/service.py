@@ -8,7 +8,7 @@ from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 
-from eavekit import Refuse
+from eavekit import Refuse, sql
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -317,8 +317,7 @@ class Desk:
     @staticmethod
     def _hold(db: Session, pid: str) -> Draft | None:
         """拿到这篇的锁再读，存草稿和发布同时来时排队。新草稿还没有行可锁，所以按编号锁。"""
-        if db.get_bind().dialect.name == "postgresql":
-            db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"draft {pid}", 0))))
+        sql.lock(db, f"draft {pid}")
         return db.get(Draft, pid, populate_existing=True)
 
     def save(self, db: Session, pid: str, base: str, rev: int, meta: dict, body: str) -> int:
@@ -349,8 +348,8 @@ class Desk:
             return
         db.add(History(post_id=pid, sealed=sealed, at=at))
         db.flush()
-        kept = select(History.id).where(History.post_id == pid).order_by(History.id.desc()).limit(KEEP)
-        db.execute(delete(History).where(History.post_id == pid, History.id.not_in(kept)))
+        if old := db.scalars(select(History.id).where(History.post_id == pid).order_by(History.id.desc()).offset(KEEP)).all():
+            db.execute(delete(History).where(History.id.in_(old)))
 
     def history(self, db: Session, pid: str) -> list[dict]:
         """草稿以前的样子，新的在前。解不开的不列。"""
