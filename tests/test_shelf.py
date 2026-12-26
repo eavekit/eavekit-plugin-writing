@@ -59,9 +59,9 @@ def shelf(desk):  # noqa: F811
 def test_groups(shelf):
     got = shelf.see()
     first, folded, rest = got["groups"]
-    assert [(x["go"], x["name"], x["note"]) for x in first["items"]] == [("words/公告", "公告", "开着"), ("projects", "项目", "2 条"), ("page:about", "关于", "")]
-    assert folded["fold"] and [(x["name"], x["note"]) for x in folded["items"]] == [("小面板", "还没有")]
-    assert rest["name"] == "别的" and "words/小人" in [x["go"] for x in rest["items"]] and "found" not in got
+    assert [(x["go"], x["name"], x["note"]) for x in first["items"]] == [("words/公告", "公告", "已开启"), ("projects", "项目", "2 条"), ("page:about", "关于", "")]
+    assert folded["fold"] and [(x["name"], x["note"]) for x in folded["items"]] == [("小面板", "暂无")]
+    assert rest["name"] == "其他" and "words/小人" in [x["go"] for x in rest["items"]] and "found" not in got
     assert not {"dawn", "extras", "page:project-algo"} & {x["go"] for g in got["groups"] for x in g["items"]}
     assert got["inside"] == {"extras": "projects", "dawn": "projects#dawn", "page:project-algo": "projects#algo"}
     assert "nope" in got["unread"]
@@ -74,7 +74,7 @@ def test_without_the_file(shelf):
     assert [g["name"] for g in got["groups"]] == ["网站内容", "页面"] and got["unread"] == ""
     (shelf.root / "data/desk.yml").write_text("- { group: 甲 }\n", "utf-8")
     got = shelf.see()
-    assert "desk.yml 写得不对" in got["unread"] and len(got["groups"]) == 2  # 写坏了照样能改
+    assert "desk.yml 格式错误" in got["unread"] and len(got["groups"]) == 2  # 写坏了照样能改
 
 
 def test_find(shelf):
@@ -106,5 +106,5 @@ def test_body_of_one(shelf):
 def test_each_written_wrong(shelf, bad):
     file = shelf.root / "data/projects.form.yml"
     file.write_text(FILES["projects.form.yml"].replace("each: { page: 'project-{id}', form: '{id}', lists: { extras: project } }", bad), "utf-8")
-    assert "写得不对" in shelf.admin.get("/admin/forms/projects").json()["detail"]
-    assert next(x for g in shelf.see()["groups"] for x in g["items"] if x["go"] == "projects")["note"] == "读不出来"
+    assert "格式错误" in shelf.admin.get("/admin/forms/projects").json()["detail"]
+    assert next(x for g in shelf.see()["groups"] for x in g["items"] if x["go"] == "projects")["note"] == "无法读取"

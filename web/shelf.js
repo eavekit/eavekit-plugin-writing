@@ -35,7 +35,7 @@ export const createBody = ({ api }, id, { reactive = x => x } = {}) => {
   const s = reactive({ there: false, live: false, saved: false, on: true, rev: 0 }), url = `/admin/posts/${encodeURIComponent(id)}`
   const load = async (there = true) => { // 目录里没有的不用去问
     try {
-      if (!there) throw Object.assign(new Error('还没有'), { status: 404 })
+      if (!there) throw Object.assign(new Error('暂无'), { status: 404 })
       const { live, draft, rev } = await api.get(url); Object.assign(s, { there: true, live: Boolean(live), saved: Boolean(draft), rev })
     } catch (e) {
       if (e.status !== 404) throw e
@@ -47,7 +47,7 @@ export const createBody = ({ api }, id, { reactive = x => x } = {}) => {
     dirty: () => s.saved && s.on ? [id] : [],
     async changes() {
       const got = await api.get(`${url}/changes`)
-      if (got.stale) throw new Error('正文在别处也改过，先打开正文看清楚再发')
+      if (got.stale) throw new Error('正文已在别处更新，请打开正文确认后再发布')
       s.rev = got.rev
       return [got]
     },

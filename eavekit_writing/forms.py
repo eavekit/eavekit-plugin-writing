@@ -106,11 +106,11 @@ class Images:
             (given,) = value.values()
             content = base64.b64decode(given if value.keys() == {"new"} else None, validate=True)
         except (ValueError, TypeError, binascii.Error):
-            raise ValueError("图片没传完整，再选一次") from None
+            raise ValueError("图片上传不完整，请重新选择") from None
         if len(content) > ONE or len(content) + sum(map(len, self.fresh.values())) > ALL:
-            raise ValueError("图片太大了，一张最多 800 KB，一次一共 2.4 MB")
+            raise ValueError("图片过大，单张最大 800 KB，单次总计最大 2.4 MB")
         if (kind := kind_of(content)) not in ("png", "webp"):
-            raise ValueError("只收 PNG 和 WebP 图片")
+            raise ValueError("仅支持 PNG 和 WebP 图片")
         url = f"{self.root}{self.name}-{sha256(content).hexdigest()[:16]}.{kind}"
         self.fresh[url] = content
         return url
@@ -168,7 +168,7 @@ class Forms:
         try:
             return Form.model_validate({"title": TITLES.get(name, name), **(got if isinstance(got, dict) else {"groups": got})})
         except ValidationError as e:
-            raise Refused(f"网站仓库里的 {name}{FORM} 写得不对，{told(e)}") from e
+            raise Refused(f"网站仓库里的 {name}{FORM} 格式错误，{told(e)}") from e
 
     def now(self, db: Session, name: str) -> tuple[Form, str, str, str, dict]:
         form, (path, text, mark) = self._form(db, name), self.desk._data(db, name)
@@ -216,7 +216,7 @@ class Forms:
             raise Changed
         items, images = form.items, Images(self.desk, db, name, new=True)
         if values.keys() - items.keys():
-            raise Refused("网站没有这一项")
+            raise Refused("网站中没有此项")
         fresh, origins, pairs, careful = {}, {}, [], []
         for key, value in values.items():
             item = items[key]
@@ -230,7 +230,7 @@ class Forms:
                     try:
                         old = listed(now.get(key))
                     except ValueError:
-                        raise ValueError("网站里手写的格式不对，先在仓库里改好") from None
+                        raise ValueError("网站中的格式错误，请先在仓库中修正") from None
                     fresh[key] = put_rows(item, old, value, images)
                     origins[key] = [given.get("at") for given in value or []]
                     for row, given in zip(fresh[key] or [], value or [], strict=True):

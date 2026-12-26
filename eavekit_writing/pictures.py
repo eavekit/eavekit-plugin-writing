@@ -14,7 +14,7 @@ SHOWN = {*KINDS, "svg", "avif", "bmp", "ico"}
 
 
 FORMS = "form"  # 表单里的图放在图片文件夹的这一层，只能在表单里换
-TAGGED = "这张图带着拍摄信息，去掉再传"
+TAGGED = "图片包含拍摄信息，请移除后上传"
 
 
 def _blocks(content: bytes, at: int, order):
@@ -134,8 +134,8 @@ class Pictures:
             if using[path]:
                 raise Refused(f"“{using[path][0]['title']}”还在用 {path.rsplit('/', 1)[1]}")
         if blind:
-            raise Refused(f"“{blind[0]['title']}”读不到，不知道它用没用这些图，先不能删")
-        names = next(iter(items)).rsplit("/", 1)[1] if len(items) == 1 else f"{len(items)} 张没用到的"
+            raise Refused(f"“{blind[0]['title']}”无法读取，不能确认图片是否被使用，暂不能删除")
+        names = next(iter(items)).rsplit("/", 1)[1] if len(items) == 1 else f"{len(items)} 张未使用的图片"
         self.desk.store.write(db, dict.fromkeys(items), items, f"删掉图片：{names}")
 
     def replace(self, db: Session, path: str, seen: str, content: bytes) -> None:
@@ -143,7 +143,7 @@ class Pictures:
         if path not in self._found(db):
             raise Missing
         if path.startswith(f"public/{self.desk.set('images').strip('/')}/{FORMS}/"):  # 收款码也在里面，换它要重新验证身份
-            raise Refused("这张图在表单里用，去用它的那一栏换")
+            raise Refused("此图片用于表单，请在对应的表单中更换")
         want = KINDS.get(ending(path))
         if not want or kind_of(content) != want:
             raise Refused(f"要换成同一种格式的，这张是 {want}" if want else "这种图不能在这里换")

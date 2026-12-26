@@ -49,12 +49,12 @@ export const createForms = (host, { reactive = x => x } = {}) => {
 
 /** 选的图变成表单要的样子。重画一遍，拍摄位置就没了；用 PNG，二维码的边才不会糊，太大了才换 WebP */
 export const asPicture = async file => {
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('这张图打不开，换成 JPG 或 PNG 试试') })
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('无法打开图片，请使用 JPG 或 PNG 格式') })
   const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas')
   cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height)
-  const out = (kind, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('没画出来')), kind, q))
+  const out = (kind, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('图片处理失败')), kind, q))
   let blob = await out('image/png')
   if (blob.size > 700000) blob = await out('image/webp', .92)
-  const text = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('图没读出来')); r.readAsDataURL(blob) })
+  const text = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('图片读取失败')); r.readAsDataURL(blob) })
   return { new: text.slice(text.indexOf(',') + 1) }
 }

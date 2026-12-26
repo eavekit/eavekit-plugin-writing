@@ -117,7 +117,7 @@ def test_new_code_needs_a_fresh_check(money):
     assert money.put(ways=ways).status_code == 200 and money.asked == ["换支付宝的收款码"] * 2
     (fresh,) = [f for f in money.images.iterdir() if f.name.startswith("sponsor-")]
     assert fresh.read_bytes() == NEW and f"image: /assets/image/posts/form/{fresh.name}\n" in money.text()
-    assert (money.images / "ali.png").read_bytes() == OLD  # 旧图留着，没人用了可以在图片那一栏删
+    assert (money.images / "ali.png").read_bytes() == OLD  # 旧图留着，未使用了可以在图片那一栏删
     ali, wx = money.now()["values"]["ways"]
     money.asked.clear()
     money.fine = False
@@ -137,11 +137,11 @@ def test_code_cannot_be_swapped_elsewhere(money):
 
 
 @pytest.mark.parametrize("change, why", [
-    ({"image": {"new": "不是"}}, "没传完整"), ({"image": {"new": "AAAA", "x": "1"}}, "没传完整"), ({"image": b64(b"<svg onload=alert(1)>")}, "只收 PNG"),
-    ({"image": b64(PNG + b"x" * 800_000)}, "太大"), ({"image": "/assets/image/posts/form/../a.png"}, "图片要放在"), ({"image": "https://evil.com/a.png"}, "图片要放在"),
-    ({"image": 1}, "网址"), ({"url": "javascript:alert(1)"}, "开头"), ({"name": ""}, "名字要填"), ({"name": "一二三四五六七"}, "最多 6 个字"),
-    ({"ink": 5}, "对不上"), ({"at": 9}, "对不上"),
-    ({"at": True}, "对不上"), ({"from": "2026-12-25", "to": "2026-12-24"}, "不能早于")])
+    ({"image": {"new": "不是"}}, "上传不完整"), ({"image": {"new": "AAAA", "x": "1"}}, "上传不完整"), ({"image": b64(b"<svg onload=alert(1)>")}, "仅支持 PNG"),
+    ({"image": b64(PNG + b"x" * 800_000)}, "过大"), ({"image": "/assets/image/posts/form/../a.png"}, "图片要放在"), ({"image": "https://evil.com/a.png"}, "图片要放在"),
+    ({"image": 1}, "网址"), ({"url": "javascript:alert(1)"}, "开头"), ({"name": ""}, "名字为必填项"), ({"name": "一二三四五六七"}, "最多 6 个字"),
+    ({"ink": 5}, "不一致"), ({"at": 9}, "不一致"),
+    ({"at": True}, "不一致"), ({"from": "2026-12-25", "to": "2026-12-24"}, "不能早于")])
 def test_wrong_rows(money, change, why):
     ali, wx = money.now()["values"]["ways"]
     got = money.put(ways=[wx, {**ali, **change}])
@@ -151,7 +151,7 @@ def test_wrong_rows(money, change, why):
 
 def test_limits_and_whole_values(money):
     assert "最多 3 条" in money.put(ways=[{"name": "甲"}] * 4).json()["detail"]
-    assert money.put(ways=[{}]).json()["detail"] == "收款渠道：第 1 条的名字要填"
+    assert money.put(ways=[{}]).json()["detail"] == "收款渠道：第 1 条的名字为必填项"
     assert money.put(ways="甲").status_code == 422 and money.put(note="").status_code == 422
     assert money.put(cover=b64(NEW)).status_code == 200 and money.asked == []  # 没标 careful 的图不用验证
 
@@ -177,7 +177,7 @@ def test_without_step_up(money, monkeypatch):
                                  "fields: [{ key: at, name: 时间, kind: line }]"])
 def test_wrong_lists(money, bad):
     (money.root / "data/sponsor.form.yml").write_text(f"title: 甲\ngroups:\n  - group: 乙\n    fields:\n      - {{ key: a, name: 甲, kind: list, {bad} }}\n", "utf-8")
-    assert "写得不对" in money.admin.get(URL).json()["detail"]
+    assert "格式错误" in money.admin.get(URL).json()["detail"]
 
 
 def test_yaml_reads_like_the_website():

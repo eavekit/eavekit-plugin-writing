@@ -120,5 +120,5 @@ def test_never_goes_around_a_broken_publish(site, tmp_path):
     app = FastAPI()
     app.include_router(kit.router())
     got = TestClient(app, headers={"x-can": "writing:edit"}).get("/admin/posts")
-    assert "publish" in kit.broken and got.status_code == 503 and "发布插件没启动" in got.json()["detail"]
+    assert "publish" in kit.broken and got.status_code == 503 and "发布插件未启动" in got.json()["detail"]
     kit.stop()

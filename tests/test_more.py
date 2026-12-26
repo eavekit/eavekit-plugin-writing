@@ -6,7 +6,7 @@ from test_writing import desk  # noqa: F401
 
 from eavekit_writing.store import History, now_ms
 
-ABOUT = "---\ntitle: 关于\ndescription: 一句话  # 注释\nupdated: 2026-01-01\n---\n\n正文\n"
+ABOUT = "---\ntitle: 关于\ndescription: 简介  # 注释\nupdated: 2026-01-01\n---\n\n正文\n"
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def test_pages_like_posts(pages):
     listed = {p["id"]: p for p in pages.admin.get("/admin/pages").json()["items"]}
     assert listed.keys() == {"page:about", "page:更新"} and listed["page:about"]["updated"] == "2026-01-01"
     url = "/admin/posts/page:about"
-    assert pages.admin.get(url).json()["live"]["meta"] == {"title": "关于", "description": "一句话"}
+    assert pages.admin.get(url).json()["live"]["meta"] == {"title": "关于", "description": "简介"}
     assert edit(pages, "page:about", {"title": "关于我"}, "新正文\n").status_code == 200
     assert {p["id"]: p["edited"] for p in pages.admin.get("/admin/pages").json()["items"]} == {"page:about": True, "page:更新": False}
     assert "page:about" not in pages.admin.get("/admin/posts").text
@@ -31,7 +31,7 @@ def test_pages_like_posts(pages):
     edit(pages, "page:about", body=f"![图]({name['url']})\n")
     assert publish(pages, url).status_code == 200
     got = (pages.root / "content/pages/about.md").read_text("utf-8")
-    assert "title: 关于我\ndescription: 一句话  # 注释\nupdated: 20" in got and "2026-01-01" not in got
+    assert "title: 关于我\ndescription: 简介  # 注释\nupdated: 20" in got and "2026-01-01" not in got
     assert (pages.root / "public" / name["url"][1:]).read_bytes() == PNG
     edit(pages, "page:更新", body="新的\n")
     publish(pages, "/admin/posts/page:更新")
@@ -223,7 +223,7 @@ def test_pin(desk):  # noqa: F811
     publish(desk, url)
     assert top() == ["sticky: 100000000  # 一直在最上面"]
     now = desk.admin.get(url).json()
-    old = {k: v for k, v in now["live"]["meta"].items() if k != "sticky"}  # 旧页面和旧草稿没有这一项，照网站上的
+    old = {k: v for k, v in now["live"]["meta"].items() if k != "sticky"}  # 旧页面和旧草稿没有此项，照网站上的
     assert desk.admin.post(f"{url}/draft", json={"base": now["base"], "rev": 0, "meta": old, "body": "正文二"}).status_code == 200
     assert desk.admin.get(url).json()["draft"]["meta"]["sticky"] is True and listed()
     publish(desk, url)

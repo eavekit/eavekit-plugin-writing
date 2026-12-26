@@ -1,7 +1,7 @@
 // 像素图：一格一格点着画，按住能拖，键盘用方向键走、空格画。# 实，+ 半透，o 会闪，. 空着
 import { h, ref, watch } from 'vue'
 
-const BRUSH = [['#', '实'], ['+', '半透'], ['o', '会闪'], ['.', '擦掉']], NAME = Object.fromEntries(BRUSH.map(([k, name]) => [k, k === '.' ? '空' : name]))
+const BRUSH = [['#', '实心'], ['+', '半透明'], ['o', '闪烁'], ['.', '擦除']], NAME = Object.fromEntries(BRUSH.map(([k, name]) => [k, k === '.' ? '空' : name]))
 const lines = art => String(art ?? '').trim().split(/\s*\n\s*/)
 const tint = color => ({ '--ink': /^#[0-9a-f]{6}$/i.test(color ?? '') ? color : 'currentColor' })
 

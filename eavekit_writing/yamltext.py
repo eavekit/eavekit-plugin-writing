@@ -49,7 +49,7 @@ def load(text: str, above: int = 0):
         return yaml.load(text, _Loader)
     except yaml.YAMLError as e:
         at = getattr(e, "problem_mark", None)
-        raise Refused(f"YAML 格式不对，看看第 {at.line + 1 + above} 行" if at else "YAML 格式不对") from e
+        raise Refused(f"YAML 格式错误，请检查第 {at.line + 1 + above} 行" if at else "YAML 格式错误") from e
 
 
 def dump(value, flow: bool = False) -> str:
@@ -240,5 +240,5 @@ def edit_rows(text: str, items: list[dict], origins: list[int | None]) -> str:
 def _checked(text: str, want):
     """写完再读一遍，和想要的不一样就不交出去。"""
     if (load(text) or type(want)()) != want:
-        raise Refused("写出来的内容和要改的对不上，没有保存")
+        raise Refused("生成的内容与更改不一致，未保存")
     return text

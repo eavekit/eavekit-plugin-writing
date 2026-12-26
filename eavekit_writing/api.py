@@ -228,7 +228,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     def new_page(body: PageIn, me: Me, db: Db):
         """新建一页特殊类型的，先是草稿。type 空着只能建某一条的正文，像 project-甲"""
         if not body.type and not forms.fits(db, body.name):
-            raise Refused("先选是哪一种页面")
+            raise Refused("请先选择页面类型")
         pid = desk.new_page(db, body.type, body.title, body.name)
         host.audit(db, me, "page.new", pid)
         db.commit()
@@ -249,7 +249,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
 
     @api.post("/admin/images/replace")
     async def replace_image(path: Annotated[str, Query(max_length=500)], version: Annotated[str, Query(max_length=16)], request: Request, me: Me, db: Db):
-        """换一张图，网址不变。请求体就是图片"""
+        """更换图片，网址不变。请求体就是图片"""
         pictures.replace(db, path, version, await request.body())
         host.audit(db, me, "image.replace", path[:200])
         db.commit()
@@ -272,10 +272,10 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
             items = [model.model_validate(x).model_dump(exclude_unset=True, exclude_none=True) for x in body.items]
         except ValidationError as e:
             first = e.errors()[0]
-            raise HTTPException(422, f"{'.'.join(map(str, first['loc']))} 填得不对") from e
+            raise HTTPException(422, f"{'.'.join(map(str, first['loc']))} 格式错误") from e
         ids = [x["id"] for x in items if "id" in x]
         if len(ids) != len(set(ids)):
-            raise HTTPException(422, "有两个项目的 id 一样")
+            raise HTTPException(422, "项目 ID 重复")
         done = desk.save_data(db, name, title, body.base, items, check)
         if not check:
             host.audit(db, me, "data.save", name, str(len(items)))

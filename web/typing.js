@@ -1,4 +1,4 @@
-export const TOOLS = [['b', '粗'], ['h', '标题'], ['link', '链接'], ['code', '代码'], ['quote', '引用'], ['note', '提示框']]
+export const TOOLS = [['b', '加粗'], ['h', '标题'], ['link', '链接'], ['code', '代码'], ['quote', '引用'], ['note', '提示框']]
 
 const put = (t, text, from, to) => {
   const at = t.selectionStart
@@ -22,5 +22,5 @@ export const insert = put
 export const shrink = async file => {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas')
   cv.width = bmp.width * k; cv.height = bmp.height * k; cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height)
-  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('没画出来')), 'image/webp', .84))
+  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('图片处理失败')), 'image/webp', .84))
 }

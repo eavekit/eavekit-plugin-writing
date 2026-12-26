@@ -36,7 +36,7 @@ export const page = (plugin, title, { state = {}, load, view, fresh = false, eve
       main: (text, what, more) => button(text, () => run(what), { class: 'main', ...more }),
       /** 收不回来的，先问一句。id 在这一页里不能重 */
       sure: (id, text, why, yes, what, more = {}) => s.ask === id
-        ? h('span', { class: 'ask', role: 'group', 'aria-label': why }, [h('span', why), button(yes, () => run(what), { class: 'main' }), button('先不', () => {})])
+        ? h('span', { class: 'ask', role: 'group', 'aria-label': why }, [h('span', why), button(yes, () => run(what), { class: 'main' }), button('取消', () => {})])
         : h('button', { type: 'button', disabled: s.busy, ...more, onClick: () => { say(''); Object.assign(s, { ask: id, wrong: '' }) } }, text),
       tabs: (now, items, pick) => h('nav', items.map(([key, name]) => h('button', { type: 'button', key, 'aria-pressed': key === now, onClick: () => { s.ask = ''; pick(key) } }, name))),
       none: text => h('p', { class: 'none' }, text),
@@ -53,7 +53,7 @@ export const page = (plugin, title, { state = {}, load, view, fresh = false, eve
       if (small && !inside && (quiet || !s.wrong) && !s.said) return null
       return h('div', { 'data-plugin': plugin }, [
         !quiet && h('h2', title),
-        h('p', { class: 'wrong', role: 'alert' }, [s.wrong, s.wrong && !s.ready && [' ', button('再试', look)]]),
+        h('p', { class: 'wrong', role: 'alert' }, [s.wrong, s.wrong && !s.ready && [' ', button('重试', look)]]),
         h('p', { class: 'said', role: 'status' }, [s.said, s.undo && [' ', button('撤销', () => { const undo = s.undo; run(undo) })]]),
         inside
       ])
@@ -62,9 +62,9 @@ export const page = (plugin, title, { state = {}, load, view, fresh = false, eve
 })
 
 const SIGN = { a: '+ ', d: '- ', g: '  ' }
-/** 改了哪几行 */
+/** 更改内容 */
 export const changes = parts => {
   const all = parts.flatMap(p => p.lines), count = t => all.filter(l => l[0] === t).length
-  return [h('p', count('a') || count('d') ? `加 ${count('a')} 行，删 ${count('d')} 行` : '和已发布的一样，没有改动'),
-    h('div', { class: 'diff', tabindex: 0, role: 'region', 'aria-label': '改了哪几行' }, parts.flatMap(p => [h('b', p.path.split('/').pop()), ...p.lines.slice(0, 300).map(([t, text]) => h('div', { class: t === 'cut' ? 'g' : t }, t === 'cut' ? '⋯' : SIGN[t] + text)), p.lines.length > 300 && h('div', { class: 'g' }, `还有 ${p.lines.length - 300} 行`)]))]
+  return [h('p', count('a') || count('d') ? `新增 ${count('a')} 行，删除 ${count('d')} 行` : '没有更改，与已发布版本相同'),
+    h('div', { class: 'diff', tabindex: 0, role: 'region', 'aria-label': '更改内容' }, parts.flatMap(p => [h('b', p.path.split('/').pop()), ...p.lines.slice(0, 300).map(([t, text]) => h('div', { class: t === 'cut' ? 'g' : t }, t === 'cut' ? '⋯' : SIGN[t] + text)), p.lines.length > 300 && h('div', { class: 'g' }, `还有 ${p.lines.length - 300} 行`)]))]
 }

@@ -8,7 +8,7 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
   const read = id => api.get(`/admin/posts/${encodeURIComponent(id)}`)
   let timer
   const show = got => {
-    s.post = { ...got, ...copy(got.draft || got.live), saved: Boolean(got.draft), dirty: false, busy: null, note: got.draft ? (got.live ? '有改动' : '草稿') : '已发布' }
+    s.post = { ...got, ...copy(got.draft || got.live), saved: Boolean(got.draft), dirty: false, busy: null, note: got.draft ? (got.live ? '已修改' : '草稿') : '已发布' }
     s.turn++
     return s.post
   }
@@ -27,16 +27,16 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
     } catch (e) {
       post.dirty = true; post.busy = null
       if (post === s.post) {
-        if (e.status === 409) { post.note = '没保存'; clash() } else { post.note = '没存上，会再试'; if (e.status) failed(e); else later(5000) }
+        if (e.status === 409) { post.note = '保存冲突'; clash() } else { post.note = '保存失败，将自动重试'; if (e.status) failed(e); else later(5000) }
       }
       throw e
     }
   }
   return {
     s, keep,
-    touch() { s.post.dirty = true; s.post.note = '正在写'; later() },
+    touch() { s.post.dirty = true; s.post.note = '未保存'; later() },
     open: async id => show(await read(id)),
-    async create() { show(await api.post('/admin/posts', { title: '没有标题' })).meta.title = '' },
+    async create() { show(await api.post('/admin/posts', { title: '无标题' })).meta.title = '' },
     /** 新建一页特殊类型的：{ type, title, name }，name 是文件名 */
     createPage: async what => show(await api.post('/admin/pages', what)),
     async insist() { s.post.rev = (await read(s.post.id)).rev; await keep(); s.post.note = '已保存' },
@@ -77,7 +77,7 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
       }
       const { queued } = await api.post(url(post, 'publish'), at ? { rev, at } : { rev })
       show(await read(post.id))
-      if (queued) s.post.note = at ? '定好时间了' : '排队发布了'
+      if (queued) s.post.note = at ? '已定时发布' : '等待发布'
       return queued
     }
   }
