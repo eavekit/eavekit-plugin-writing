@@ -3,6 +3,7 @@
 [data-plugin="writing"] { --edge: var(--line, color-mix(in srgb, currentColor 22%, transparent)); --quiet: var(--soft, color-mix(in srgb, currentColor 72%, transparent)); max-width: 860px }
 [data-plugin="writing"] :is(h2, h3) { margin: 0 0 12px; line-height: 1.3 }
 [data-plugin="writing"] h3 { margin-top: 28px; font-size: 1.05em }
+[data-plugin="writing"] h2.brief { font-size: 1.05em }
 [data-plugin="writing"] p { margin: 0 0 12px }
 [data-plugin="writing"] small { display: block; font-size: .875em; color: var(--quiet); overflow-wrap: anywhere }
 [data-plugin="writing"] :is(button, input, select, textarea) { font: inherit; box-sizing: border-box; min-height: 44px; padding: 0 14px; color: inherit; background: var(--tile, transparent); border: 1px solid var(--edge); border-radius: var(--round, 6px) }
@@ -15,6 +16,7 @@
 [data-plugin="writing"] input:is([type="checkbox"]) { width: 22px; min-height: 22px; margin: 0 8px 0 0; vertical-align: middle }
 [data-plugin="writing"] label { display: block; margin: 0 0 12px }
 [data-plugin="writing"] label > span { display: block; margin-bottom: 4px; font-size: .875em; color: var(--quiet) }
+[data-plugin="writing"] .hint { margin: -8px 0 12px }
 [data-plugin="writing"] nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px }
 [data-plugin="writing"] ul { list-style: none; margin: 0; padding: 0 }
 [data-plugin="writing"] li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--edge) }
@@ -26,6 +28,12 @@
 [data-plugin="writing"] .good { color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
 [data-plugin="writing"] .none { color: var(--quiet) }
 [data-plugin="writing"] :is(.wrong, .said):empty { margin: 0 }
+[data-plugin="writing"] summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; list-style: none }
+[data-plugin="writing"] summary::-webkit-details-marker { display: none }
+[data-plugin="writing"] summary::before { content: "▸"; flex: none; width: 1em; margin-right: 4px; font-size: 1.25em; line-height: 1 }
+[data-plugin="writing"] details[open] > summary::before { content: "▾" }
+/* 以上各插件相同，要改一起改 */
+[data-plugin="writing"] { container-type: inline-size }
 [data-plugin="writing"] .diff { max-height: 50vh; overflow: auto; margin: 0 0 12px; padding: 12px; border: 1px solid var(--edge); border-radius: var(--round, 6px); font: .875em/1.6 var(--mono, ui-monospace, monospace); white-space: pre-wrap; overflow-wrap: anywhere }
 [data-plugin="writing"] .diff .a { color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
 [data-plugin="writing"] .diff .d { color: var(--bad, light-dark(#a3201a, #ff9b8f)) }
@@ -33,7 +41,6 @@
 [data-plugin="writing"] :is(ul, .acts, details, input[type="search"]) { margin-bottom: 16px }
 [data-plugin="writing"] li .acts { margin: 0 }
 [data-plugin="writing"] .body { min-height: 50vh; margin-bottom: 16px; font-family: var(--mono, ui-monospace, monospace) }
-[data-plugin="writing"] summary { min-height: 44px; line-height: 44px; cursor: pointer }
 [data-plugin="writing"] .sheet { margin: 0 0 20px; padding: 16px; border: 1px solid var(--edge); border-radius: var(--round, 6px) }
 [data-plugin="writing"] .sheet h3 { margin-top: 0 }
 [data-plugin="writing"] input[type="color"] { padding: 4px }
@@ -58,7 +65,7 @@
 [data-plugin="writing"] .look { overflow-wrap: anywhere; line-height: 1.8 }
 [data-plugin="writing"] .look :is(img, pre, table) { max-width: 100%; overflow-x: auto }
 [data-plugin="writing"] .two:not(.looking) .look, [data-plugin="writing"] .looking .body { display: none }
-@media (min-width: 900px) {
+@container (min-width: 900px) {
   [data-plugin="writing"] .two { display: grid; grid-template-columns: 1fr 1fr; gap: 32px }
   [data-plugin="writing"] .two > * { min-width: 0 }
   [data-plugin="writing"] .two .look { display: block !important; position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow-y: auto }
@@ -81,10 +88,7 @@
 [data-plugin="writing"] .go small:empty { display: none }
 [data-plugin="writing"] .go small.bad { color: var(--bad, light-dark(#a3201a, #ff9b8f)) }
 [data-plugin="writing"] .found { display: grid; gap: 10px }
-[data-plugin="writing"] :is(.fold, .more, details.sheet) > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; line-height: 1.5; list-style: none }
-[data-plugin="writing"] :is(.fold, .more, details.sheet) > summary::-webkit-details-marker { display: none }
-[data-plugin="writing"] :is(.fold, .more, details.sheet) > summary::before { content: "+"; width: 14px; text-align: center }
-[data-plugin="writing"] :is(.fold, .more, details.sheet)[open] > summary::before { content: "−" }
+[data-plugin="writing"] :is(.fold, .more, details.sheet) > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; line-height: 1.5 }
 [data-plugin="writing"] .fold > summary { font-size: 1.05em; font-weight: 700 }
 [data-plugin="writing"] .more { margin-bottom: 12px }
 [data-plugin="writing"] .more > summary { color: var(--quiet) }
@@ -97,7 +101,7 @@
 [data-plugin="writing"] .who h3 { margin: 0 }
 [data-plugin="writing"] .who .dots { width: 44px; height: 44px }
 [data-plugin="writing"] .bar:not(:empty) { position: sticky; z-index: 1; bottom: var(--nav, 0px); margin: 0 0 16px; padding: 10px 0; background: var(--ground, Canvas) }
-@media (max-width: 700px) { [data-plugin="writing"] .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@container (max-width: 700px) { [data-plugin="writing"] .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @keyframes writing-blink { 50% { opacity: .25 } }
 @media (prefers-reduced-motion: reduce) { [data-plugin="writing"] .paint [data-v="o"] { animation: none; background: repeating-linear-gradient(45deg, var(--ink) 0 3px, transparent 3px 6px) } }
 }

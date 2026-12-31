@@ -77,10 +77,10 @@ class Item(BaseModel):
 
 def _text(value, most: int, long: bool = False) -> str:
     if type(value) is not str:
-        raise ValueError("要写文字")
+        raise ValueError("须为文字")
     value = value.replace("\r\n", "\n").strip("\n") if long else value.strip()
     if ODD.search(value) or not long and re.search(r"[\n\t]", value):
-        raise ValueError("内容包含不可见字符，请删除后保存" if long else "只能写一行，也不能有看不见的符号")
+        raise ValueError("内容包含不可见字符，请删除后保存" if long else "只能填写一行，且不能包含不可见字符")
     if len(value) > most:
         raise ValueError(f"最多 {most} 个字，现在 {len(value)} 个")
     return value if value.strip() else ""
@@ -89,12 +89,12 @@ def _text(value, most: int, long: bool = False) -> str:
 def _pixels(value) -> str | None:
     """像素图：一行一行的格子，# 实、+ 半透、o 会闪、. 空着。全空就是没画。"""
     if type(value) is not str:
-        raise ValueError("要写成一行一行的格子")
+        raise ValueError("像素图格式错误，请重新绘制")
     rows = [line.strip() for line in value.strip().split("\n")]
     if rows == [""]:
         return None
     if len(rows) > 32 or len(rows[0]) > 32 or len({len(row) for row in rows}) > 1 or not all(re.fullmatch(r"[#+o.]+", row) for row in rows):
-        raise ValueError("只能用 # + o . 四种格子，每行一样长，最多 32 格见方")
+        raise ValueError("只能使用 # + o . 四种格子，每行长度相同，最大 32×32")
     return "\n".join(rows) + "\n" if any(set(row) != {"."} for row in rows) else None
 
 
@@ -108,11 +108,11 @@ def clean(item: Item, value, images: Images):
         return _pixels(value)
     if item.kind == "switch":
         if type(value) is not bool:
-            raise ValueError("只能是开或关")
+            raise ValueError("只能为启用或停用")
         return value
     if item.kind == "lines":
         if type(value) is not list or len(value) > MANY:
-            raise ValueError(f"要写成一句一行，最多 {MANY} 句")
+            raise ValueError(f"每行一句，最多 {MANY} 句")
         return [text for one in value if (text := _text(one, item.most))] or None
     if item.kind in ("number", "when") and type(value) is int:
         value = str(value)
@@ -120,14 +120,14 @@ def clean(item: Item, value, images: Images):
     if not text:
         return None
     if item.kind == "url" and not URL.fullmatch(text):
-        raise ValueError("要以 https://、http:// 或一个 / 开头，中间没有空格和反斜杠")
+        raise ValueError("须以 https://、http:// 或 / 开头，且不能包含空格和反斜杠")
     if item.kind == "color" and not re.fullmatch(r"#[0-9a-fA-F]{6}", text):
-        raise ValueError("要写成 #6f86ea 这样")
+        raise ValueError("格式错误，例如 #6f86ea")
     if item.kind == "pick" and text not in item.choices:
-        raise ValueError("要从列出来的里面挑")
+        raise ValueError("请从列表中选择")
     if item.kind == "number":
         if not re.fullmatch(r"-?\d{1,9}", text, re.ASCII):
-            raise ValueError("要写整数")
+            raise ValueError("须为整数")
         return int(text)
     if item.kind in DAYS:
         some = item.kind == "when"
@@ -136,7 +136,7 @@ def clean(item: Item, value, images: Images):
                 raise ValueError
             date.fromisoformat(text + "-01-01"[len(text) - 4:] if len(text) < 10 else text)
         except ValueError:
-            raise ValueError("要写成 2026、2026-12 或 2026-12-25，而且真有这一天" if some else "要写成 2026-12-25 这样，而且真有这一天") from None
+            raise ValueError("日期错误，格式为 2026、2026-12 或 2026-12-25" if some else "日期错误，格式为 2026-12-25") from None
         return int(text) if len(text) == 4 else text  # 网站的 YAML 里只写年份的是数字
     return text
 
@@ -157,7 +157,7 @@ def listed(value) -> list[dict]:
     if value is None:
         return []
     if type(value) is not list or not all(isinstance(x, dict) for x in value):
-        raise ValueError("要写成一条一条的")
+        raise ValueError("格式错误，应为条目列表")
     return value
 
 
