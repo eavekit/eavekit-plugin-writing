@@ -24,7 +24,7 @@ class Type(BaseModel):
     def whole(self):
         for f in self.fields:
             if f.key in TAKEN:
-                raise ValueError(f"字段不能叫 {f.key}，它有别的用处")
+                raise ValueError(f"字段名称不能使用 {f.key}，该名称已被系统占用")
             if f.kind == "list":
                 raise ValueError("页面的字段里不能有 list")
             if f.careful:
@@ -45,9 +45,9 @@ class Pictures:
 
     def url(self, value) -> str | None:
         if type(value) is not str:
-            raise ValueError("要写图片的网址")
+            raise ValueError("请填写图片网址")
         if value and (not value.startswith(self.root) or ".." in value or re.search(r"[\s\\\\\x00-\x1f]", value)):
-            raise ValueError(f"图片要放在 {self.root} 里")
+            raise ValueError(f"图片须位于 {self.root}")
         return value or None
 
 

@@ -85,9 +85,9 @@ def test_open_and_change(typed):
 
 
 @pytest.mark.parametrize("fields, why", [
-    ({"repo": ""}, "仓库为必填项"), ({"repo": "javascript:1"}, "仓库：要以"), ({"since": "2025-13"}, "从什么时候：要写成"), ({"until": "2024-12"}, "不能早于"),
-    ({"order": "一"}, "排第几：要写整数"), ({"order": "1.5"}, "要写整数"), ({"cover": "https://evil.com/a.png"}, "头图：图片要放在"),
-    ({"cover": "/assets/image/posts/../../a.png"}, "图片要放在"), ({"top": "是"}, "只能是开或关")])
+    ({"repo": ""}, "仓库为必填项"), ({"repo": "javascript:1"}, "仓库：须以"), ({"since": "2025-13"}, "从什么时候：日期错误"), ({"until": "2024-12"}, "不能早于"),
+    ({"order": "一"}, "排第几：须为整数"), ({"order": "1.5"}, "须为整数"), ({"cover": "https://evil.com/a.png"}, "头图：图片须位于"),
+    ({"cover": "/assets/image/posts/../../a.png"}, "图片须位于"), ({"top": "是"}, "只能为启用或停用")])
 def test_draft_keeps_anything_publish_does_not(typed, fields, why):
     assert typed.fill(**fields).status_code == 200
     for got in (typed.admin.get(f"{typed.url}/changes"), publish(typed, typed.url)):
@@ -104,7 +104,7 @@ def test_hand_written_stays(typed):
 
 
 def test_new_page(typed):
-    for more, why in (({"type": "nope"}, "没有此页面"), ({"name": "A b"}, "小写字母"), ({"name": "../x"}, "小写字母"), ({"name": "a-"}, "小写字母"), ({"name": "algo"}, "已经有")):
+    for more, why in (({"type": "nope"}, "没有此页面"), ({"name": "A b"}, "小写字母"), ({"name": "../x"}, "小写字母"), ({"name": "a-"}, "小写字母"), ({"name": "algo"}, "已存在")):
         got = typed.new(**more)
         assert got.status_code == 422 and why in got.json()["detail"]
     assert typed.new().json()["id"] == "page:new-one" and typed.new().status_code == 422

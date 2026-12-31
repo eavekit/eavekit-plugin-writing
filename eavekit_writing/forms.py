@@ -96,9 +96,9 @@ class Images:
         if isinstance(value, dict) and self.new:
             return self._take(value)
         if type(value) is not str:
-            raise ValueError("要写图片的网址")
+            raise ValueError("请填写图片网址")
         if value and not re.fullmatch(re.escape(self.root) + r"\w[\w.-]*\.(png|webp)", value, re.ASCII):
-            raise ValueError(f"图片要放在 {self.root} 里，格式是 png 或 webp")
+            raise ValueError(f"图片须位于 {self.root}，格式为 PNG 或 WebP")
         return value or None
 
     def _take(self, value: dict) -> str:
@@ -176,7 +176,7 @@ class Forms:
         if form.rows:
             now = {ROWS: now}
         if not isinstance(now, dict | None):
-            raise Refused(f"网站仓库里的 {name}.yml 要一行一项，写成“名字: 内容”")
+            raise Refused(f"网站仓库里的 {name}.yml 格式错误，应为每行一项的“名称: 内容”")
         return form, path, text or "", mark, now or {}
 
     def read(self, db: Session, name: str) -> dict:
@@ -224,7 +224,7 @@ class Forms:
                 if item.kind != "list":
                     fresh[key] = keep(item, now.get(key), value, images)
                     if item.must and fresh[key] is None:
-                        raise ValueError("要填")
+                        raise ValueError("为必填项")
                     self._compare([item], now, fresh, "", images, pairs, careful)
                 else:
                     try:
@@ -252,7 +252,7 @@ class Forms:
             if careful and confirm:
                 confirm("、".join(careful))
             pictures = images.files()
-            self.desk.store.write(db, {path: new.encode(), **pictures}, {path: base, **dict.fromkeys(pictures, "")}, f"更新{form.title}")
+            self.desk.store.write(db, {path: new.encode(), **pictures}, {path: base, **dict.fromkeys(pictures, "")}, f"content: 更新{form.title}")
         return {"base": version(new.encode()) if new != text else mark}
 
     @staticmethod

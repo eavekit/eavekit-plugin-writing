@@ -53,7 +53,7 @@ def test_hands_over_and_takes_back(desk):
     edit(desk, pid, {"tags": ["a"]}, f"![图]({name})\n")
     assert publish(desk, f"/admin/posts/{pid}").json()["queued"]
     ((files, expect, message, post),) = desk.shelf.sent
-    assert len(files) == 2 and list(expect.values()) == [""] and message == "发布文章：撤回" and post == pid
+    assert len(files) == 2 and list(expect.values()) == [""] and message == "content: 发布文章“撤回”" and post == pid
     with desk.session() as db:
         desk.kit.emit("publish.returned", db, pid, {path: (content, expect.get(path)) for path, content in files.items()})
         db.commit()

@@ -300,10 +300,10 @@ class Desk:
         if kind and kind not in self.types(db):
             raise Refused("网站中没有此页面类型")
         if not kinds.FILE_NAME.fullmatch(name):
-            raise Refused("文件名用小写字母、数字和横线，横线不放在头尾")
+            raise Refused("文件名只能包含小写字母、数字和横线，且不能以横线开头或结尾")
         pid = PAGE + name
         if self._hold(db, pid) or self.store.read(db, f"{self.set('pages')}/{name}.md") is not None:
-            raise Refused(f"已经有 {name} 页面，请更换文件名")
+            raise Refused(f"页面 {name} 已存在，请更换文件名")
         self._keep(db, None, pid, "", {"meta": {"title": title, "description": "", **({"type": kind, "hidden": False, "fields": {}} if kind else {})}, "body": ""})
         return pid
 
@@ -326,7 +326,7 @@ class Desk:
         if (row.rev if row else 0) != rev:
             raise Changed
         if pid.startswith(PAGE) == ("date" in meta):
-            raise Refused("单页只有标题和简介，文章还要有日期")
+            raise Refused("单页只能包含标题和简介，文章必须填写日期")
         found = self._found(db, pid)
         if not row and not found:
             raise Missing
@@ -382,7 +382,7 @@ class Desk:
     def add_image(self, db: Session, pid: str, content: bytes) -> str:
         kind = image_kind(content)
         if not kind:
-            raise Refused("只收 PNG 和 WebP 图片")
+            raise Refused("仅支持 PNG 和 WebP 图片")
         if not db.get(Draft, pid):
             raise Missing
         name = f"{secrets.token_hex(6)}.{kind}"
@@ -438,7 +438,7 @@ class Desk:
         if why := wrong(fresh, pid.startswith(PAGE)):  # 说明里新写了一行 password: 的，网站也会停下
             raise Refused(why)
         if locked(fresh) and times(front, "password") != 1:
-            raise Refused("这篇的 password 要单独写一行，只写一遍")
+            raise Refused("password 须单独写一行，且只能写一次")
         return row, path, text if found else "", f"---\n{front}---\n{body}"
 
     def changes(self, db: Session, pid: str) -> dict:
@@ -449,7 +449,7 @@ class Desk:
     def publish(self, db: Session, pid: str, rev: int, at: int | None = None) -> str:
         """at 是定好什么时候发，由能力 content 看着时间。"""
         if at is not None and not getattr(self.store, "timed", False):
-            raise Refused("定时要用 0.2.0 以上的发布插件")
+            raise Refused("定时发布需要“发布”插件 0.2.0 或更高版本，请先更新")
         row, path, old, new = self._compose(db, pid, hold=True, at=at)
         if row.rev != rev:
             raise Changed
@@ -458,7 +458,7 @@ class Desk:
             if image.name in new:  # 正文里删掉的图不带上去
                 files[f"public/{self.image_url(pid, image.name)}"] = image.content
         title = self._draft(row)["meta"]["title"]
-        self.store.write(db, files, {path: row.base}, f"{'更新' if old else '发布'}{'单页' if pid.startswith(PAGE) else '文章'}：{title}", pid,
+        self.store.write(db, files, {path: row.base}, f"content: {'更新' if old else '发布'}{'单页' if pid.startswith(PAGE) else '文章'}“{title}”", pid,
                          **({} if at is None else {"at": at}))
         self._gone(db, row)
         return path
@@ -495,5 +495,5 @@ class Desk:
         if check:
             return {"path": path, "lines": (lines := diff(text or "", fresh)), "private": private(lines)}
         if fresh != text:
-            self.store.write(db, {path: fresh.encode()}, {path: base}, f"更新{title}")
+            self.store.write(db, {path: fresh.encode()}, {path: base}, f"content: 更新{title}")
         return {"base": version(fresh.encode())}

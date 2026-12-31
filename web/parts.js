@@ -1,4 +1,4 @@
-// 现成页面里反复用到的几样：外框、按钮、再问一次。只给 page.js 用。不写模板：浏览器当场编译模板要放宽内容安全策略，所以用 h()
+// 现成页面里反复用到的几样：外框、按钮、再问一次、时间、大小、差异。只给 page.js 用，各插件的这份文件内容相同，要改一起改。不写模板：浏览器当场编译模板要放宽内容安全策略，所以用 h()
 import { h, onMounted, onUnmounted, reactive, watch } from 'vue'
 
 // 样式跟着页面走，站点不用另外引。颜色都用协议第 10 节的变量
@@ -7,12 +7,26 @@ const dress = () => {
   if (![...document.styleSheets].some(s => s.href === href) && !document.querySelector(`link[href="${href}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }))
 }
 
-export const size = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
+const MIN = 6e4, HOUR = 60 * MIN, DAY = 24 * HOUR
+// 时间按站点的时区写（host.zone），站点没说就按设备的。读完菜单它才准，所以用的时候才取
+const clocks = {}, clock = zone => clocks[zone] ??= new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+let site
+export const inZone = host => { site = host }
+export const stamp = t => { const p = Object.fromEntries(clock(site?.zone).formatToParts(t).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}` }
+export const ago = t => {
+  const s = Date.now() - t
+  return s < MIN ? '刚刚' : s < HOUR ? `${s / MIN | 0} 分钟前` : s < DAY ? `${s / HOUR | 0} 小时前` : s < 30 * DAY ? `${s / DAY | 0} 天前` : stamp(t).slice(0, 10)
+}
+
+/** 字节数，按 1024 换算 */
+export const size = n => n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n < 1 << 30 ? n / (1 << 20) : n / (1 << 30)).toFixed(1).replace('.0', '')} ${n < 1 << 30 ? 'MB' : 'GB'}`
+/** 输入框下面的说明 */
+export const hint = text => h('small', { class: 'hint' }, text)
 
 const STRIP = /^(notice|top)$|\.(start|end)$/ // 只有窄窄一条的位置
 
 /** 一页。load() 取数据，view(k) 画，state 是自己要记的。fresh 是切回这个窗口时再取一次，every 是隔几毫秒取一次，again() 给的数变了也取一次。
- * small 是放在别处的一块：view 给空的就整块不出现；放在一条里（k.strip）时没有标题，取不到也不出声 */
+ * small 是放在别处的一块：标题小一号，view 给空的就整块不出现；放在一条里（k.strip）时没有标题，取不到也不出声 */
 export const page = (plugin, title, { state = {}, load, view, fresh = false, every = 0, again, small = false, enter, leave }) => ({
   name: `Eavekit${plugin[0].toUpperCase()}${plugin.slice(1)}`,
   props: ['place', 'close'],
@@ -52,10 +66,10 @@ export const page = (plugin, title, { state = {}, load, view, fresh = false, eve
       const inside = s.ready && view(k), quiet = small && k.strip
       if (small && !inside && (quiet || !s.wrong) && !s.said) return null
       return h('div', { 'data-plugin': plugin }, [
-        !quiet && h('h2', title),
+        !quiet && h('h2', { class: { brief: small } }, title),
         h('p', { class: 'wrong', role: 'alert' }, [s.wrong, s.wrong && !s.ready && [' ', button('重试', look)]]),
         h('p', { class: 'said', role: 'status' }, [s.said, s.undo && [' ', button('撤销', () => { const undo = s.undo; run(undo) })]]),
-        inside
+        inside || (!small && !s.ready && !s.wrong && k.none('正在加载'))
       ])
     }
   }

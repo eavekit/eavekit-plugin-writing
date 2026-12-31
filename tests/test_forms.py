@@ -114,7 +114,7 @@ def test_new_code_needs_a_fresh_check(money):
     money.fine = False
     assert money.put(ways=ways).status_code == 428 and money.text() == DATA and len(list(money.images.iterdir())) == 2
     money.fine = True
-    assert money.put(ways=ways).status_code == 200 and money.asked == ["换支付宝的收款码"] * 2
+    assert money.put(ways=ways).status_code == 200 and money.asked == ["更换支付宝的收款码"] * 2
     (fresh,) = [f for f in money.images.iterdir() if f.name.startswith("sponsor-")]
     assert fresh.read_bytes() == NEW and f"image: /assets/image/posts/form/{fresh.name}\n" in money.text()
     assert (money.images / "ali.png").read_bytes() == OLD  # 旧图留着，未使用了可以在图片那一栏删
@@ -138,7 +138,7 @@ def test_code_cannot_be_swapped_elsewhere(money):
 
 @pytest.mark.parametrize("change, why", [
     ({"image": {"new": "不是"}}, "上传不完整"), ({"image": {"new": "AAAA", "x": "1"}}, "上传不完整"), ({"image": b64(b"<svg onload=alert(1)>")}, "仅支持 PNG"),
-    ({"image": b64(PNG + b"x" * 800_000)}, "过大"), ({"image": "/assets/image/posts/form/../a.png"}, "图片要放在"), ({"image": "https://evil.com/a.png"}, "图片要放在"),
+    ({"image": b64(PNG + b"x" * 800_000)}, "过大"), ({"image": "/assets/image/posts/form/../a.png"}, "图片须位于"), ({"image": "https://evil.com/a.png"}, "图片须位于"),
     ({"image": 1}, "网址"), ({"url": "javascript:alert(1)"}, "开头"), ({"name": ""}, "名字为必填项"), ({"name": "一二三四五六七"}, "最多 6 个字"),
     ({"ink": 5}, "不一致"), ({"at": 9}, "不一致"),
     ({"at": True}, "不一致"), ({"from": "2026-12-25", "to": "2026-12-24"}, "不能早于")])

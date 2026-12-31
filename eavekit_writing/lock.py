@@ -31,14 +31,14 @@ def wrong(meta: dict, page: bool = False) -> str:
     if not locked(meta):
         return ""
     if page:
-        return "单页不能加密，要加密就写成文章"
+        return "单页不支持加密，如需加密请改用文章"
     key = next((k for k in meta if _secret(k)), None)
     if key not in (None, "password"):
-        return "要加密的话，这篇的 password 要用半角小写，前后不留空"
+        return "password 须为半角小写，前后不能有空格"
     if key and (not isinstance(meta[key], str) or not meta[key].strip()):
-        return "这篇的 password 要写成两边加引号的文字，不能空着"
+        return "password 须用引号括起，且不能为空"
     if any(locked(v) for k, v in meta.items() if k != "password"):
-        return "这篇的 password 写到别的项里面去了，要单独写一行，前面不缩进"
+        return "password 的位置错误，须单独写一行且不缩进"
     return ""
 
 

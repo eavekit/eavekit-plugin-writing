@@ -58,7 +58,7 @@ class Pictures:
     def _found(self, db: Session) -> dict[str, dict]:
         store = self.desk.store
         if not hasattr(store, "listing"):
-            raise Refused("管图片要用 0.2.0 以上的发布插件")
+            raise Refused("管理图片需要“发布”插件 0.2.0 或更高版本，请先更新")
         return {path: f for path, f in store.listing(db, f"public/{self.desk.set('images').strip('/')}").items() if ending(path) in SHOWN}
 
     def _texts(self, db: Session) -> tuple[list[tuple[dict, str]], list[dict]]:
@@ -132,11 +132,11 @@ class Pictures:
             if found[path]["version"] != seen:
                 raise Changed
             if using[path]:
-                raise Refused(f"“{using[path][0]['title']}”还在用 {path.rsplit('/', 1)[1]}")
+                raise Refused(f"“{using[path][0]['title']}”正在使用 {path.rsplit('/', 1)[1]}")
         if blind:
             raise Refused(f"“{blind[0]['title']}”无法读取，不能确认图片是否被使用，暂不能删除")
         names = next(iter(items)).rsplit("/", 1)[1] if len(items) == 1 else f"{len(items)} 张未使用的图片"
-        self.desk.store.write(db, dict.fromkeys(items), items, f"删掉图片：{names}")
+        self.desk.store.write(db, dict.fromkeys(items), items, f"content: 删除图片“{names}”")
 
     def replace(self, db: Session, path: str, seen: str, content: bytes) -> None:
         """换成同一种格式的，网址不变，用它的文章都不用改。"""
@@ -146,5 +146,5 @@ class Pictures:
             raise Refused("此图片用于表单，请在对应的表单中更换")
         want = KINDS.get(ending(path))
         if not want or kind_of(content) != want:
-            raise Refused(f"要换成同一种格式的，这张是 {want}" if want else "这种图不能在这里换")
-        self.desk.store.write(db, {path: content}, {path: seen}, f"换图片：{path.rsplit('/', 1)[1]}")
+            raise Refused(f"请选择 {want} 格式的图片" if want else "此格式的图片不能在这里更换")
+        self.desk.store.write(db, {path: content}, {path: seen}, f"content: 更换图片“{path.rsplit('/', 1)[1]}”")

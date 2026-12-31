@@ -306,7 +306,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     def put_form(name: str, body: FormIn, request: Request, me, db: Session, check: bool) -> dict:
         def confirm(what):
             if "step_up" in host.capabilities:
-                host.step_up(db, request, me, f"换{what}")
+                host.step_up(db, request, me, f"更换{what}")
 
         done = forms.save(db, name, body.base, body.values, check, confirm)
         if not check:

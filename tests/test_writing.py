@@ -101,9 +101,9 @@ def test_a_page_with_a_password_is_flagged(desk):
     (desk.root / "content/pages").mkdir(exist_ok=True)
     (desk.root / "content/pages/s.md").write_text("---\ntitle: 单页\npassword: 0000\n---\n不能外传\n", "utf-8")
     (row,) = [p for p in desk.admin.get("/admin/pages").json()["items"] if p["id"] == "page:s"]
-    assert "单页不能加密" in row["warn"] and desk.admin.get("/admin/desk", params={"q": "不能外传"}).json()["found"] == []
+    assert "单页不支持加密" in row["warn"] and desk.admin.get("/admin/desk", params={"q": "不能外传"}).json()["found"] == []
     edit(desk, "page:s", body="改")
-    assert "单页不能加密" in publish(desk, "/admin/posts/page:s").text
+    assert "单页不支持加密" in publish(desk, "/admin/posts/page:s").text
 
 
 def test_diff_hides_every_way_to_write_a_password():
