@@ -25,6 +25,14 @@ def test_same_version_everywhere():
     assert f"protocol: '{Writing.protocol}'" in (ROOT / "web/index.js").read_text("utf-8")
 
 
+def test_changelog():
+    """最新一段就是当前版本，每个版本都有更新内容、升级和回退三项。发布说明直接取这里的文字。"""
+    parts = re.split(r"^## +", (ROOT / "CHANGELOG.md").read_text("utf-8"), flags=re.M)[1:]
+    assert re.match(rf"{re.escape(Writing.version)} - (\d{{4}}-\d{{2}}-\d{{2}}|未发布)\n", parts[0])
+    for part in parts:
+        assert re.findall(r"^\*\*(.+)\*\*$", part, re.M) == ["更新内容", "升级", "回退"], part.splitlines()[0]
+
+
 def test_web_package_has_every_file():
     """源码里跑测试发现不了漏掉的：用到的每个文件都要写进 files，不然装上后打不了包。页面只能引用站点给的两个包。"""
     told, used = json.loads((ROOT / "web/package.json").read_text("utf-8")), set()
