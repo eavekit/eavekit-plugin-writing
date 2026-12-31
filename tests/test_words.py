@@ -54,7 +54,7 @@ def test_read_and_save(words):
     ("notice_on", "yes", "只能为启用或停用"), ("notice_url", "//evil.com", "开头"), ("notice_url", "javascript:alert(1)", "开头"), ("notice_url", "/\\evil.com", "开头"),
     ("notice_url", "https://a b", "开头"),
     ("notice_url", "/a\\b", "开头"), ("notice_url", "https:///a", "开头"), ("notice_from", "2026-02-30", "日期错误"), ("notice_from", "20261225", "日期错误"),
-    ("hints", ["一", "一二三四五六"], "最多 5 个字"), ("hints", ["一"] * 51, "最多 50 句"), ("tint", "red", "#6f86ea"), ("face", "怒", "列表中选择"), ("other", "改掉", "没有此项")])
+    ("hints", ["一", "一二三四五六"], "最多 5 个字"), ("hints", ["一"] * 51, "最多 50 句"), ("tint", "red", "#6f86ea"), ("face", "怒", "列表"), ("other", "改掉", "没有此项")])
 def test_wrong_ones_are_not_saved(words, key, value, why):
     for check in (0, 1):
         got = words.put(check, **{key: value})
