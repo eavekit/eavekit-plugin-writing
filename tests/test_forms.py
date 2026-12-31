@@ -114,7 +114,7 @@ def test_new_code_needs_a_fresh_check(money):
     money.fine = False
     assert money.put(ways=ways).status_code == 428 and money.text() == DATA and len(list(money.images.iterdir())) == 2
     money.fine = True
-    assert money.put(ways=ways).status_code == 200 and money.asked == ["换支付宝的收款码"] * 2
+    assert money.put(ways=ways).status_code == 200 and money.asked == ["更换支付宝的收款码"] * 2
     (fresh,) = [f for f in money.images.iterdir() if f.name.startswith("sponsor-")]
     assert fresh.read_bytes() == NEW and f"image: /assets/image/posts/form/{fresh.name}\n" in money.text()
     assert (money.images / "ali.png").read_bytes() == OLD  # 旧图留着，未使用了可以在图片那一栏删

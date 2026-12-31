@@ -85,7 +85,7 @@ def test_open_and_change(typed):
 
 
 @pytest.mark.parametrize("fields, why", [
-    ({"repo": ""}, "仓库为必填项"), ({"repo": "javascript:1"}, "仓库：要以"), ({"since": "2025-13"}, "从什么时候：要写成"), ({"until": "2024-12"}, "不能早于"),
+    ({"repo": ""}, "仓库为必填项"), ({"repo": "javascript:1"}, "仓库：须以"), ({"since": "2025-13"}, "从什么时候：日期错误"), ({"until": "2024-12"}, "不能早于"),
     ({"order": "一"}, "排第几：须为整数"), ({"order": "1.5"}, "须为整数"), ({"cover": "https://evil.com/a.png"}, "头图：图片须位于"),
     ({"cover": "/assets/image/posts/../../a.png"}, "图片须位于"), ({"top": "是"}, "只能为启用或停用")])
 def test_draft_keeps_anything_publish_does_not(typed, fields, why):
