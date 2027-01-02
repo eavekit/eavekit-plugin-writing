@@ -1,6 +1,11 @@
 // 友链、项目、奖项、节点。改动先留在这里，发布时一起写
+import { t } from './time.js'
 
-export const FILES = { projects: '项目', links: '友链', awards: '奖项', moments: '节点' }
+/** 用到时才取文字，跟着站点的语言变 */
+export const FILES = {
+  get projects() { return t('files.projects') }, get links() { return t('files.links') },
+  get awards() { return t('files.awards') }, get moments() { return t('files.moments') }
+}
 const copy = v => JSON.parse(JSON.stringify(v))
 
 // files 是有哪几种资料：{ 文件名: 叫什么 }

@@ -15,6 +15,8 @@ import hashlib
 
 from eavekit import Refuse
 
+from .text import T
+
 
 def version(content: bytes | None) -> str:
     return "" if content is None else hashlib.sha256(content).hexdigest()[:16]
@@ -22,12 +24,12 @@ def version(content: bytes | None) -> str:
 
 class Changed(Refuse):
     def __init__(self):
-        super().__init__("内容已在别处更新，请查看最新内容后再保存", 409)
+        super().__init__(T("changed"), 409)
 
 
 class Missing(Refuse):
     def __init__(self):
-        super().__init__("内容不存在", 404)
+        super().__init__(T("missing"), 404)
 
 
 class Refused(Refuse):
@@ -39,4 +41,4 @@ class Refused(Refuse):
 
 class Broken(Refuse):
     def __init__(self):
-        super().__init__("草稿无法解密，只能放弃", 500)
+        super().__init__(T("broken"), 500)

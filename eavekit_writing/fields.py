@@ -6,6 +6,8 @@ from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, Field, StringConstraints, ValidationError, model_validator
 
+from .text import T
+
 MOST = {"line": 200, "long": 2000, "lines": 100, "list": 50}
 DAYS = ("date", "when")
 MANY = 50  # lines 最多几句
@@ -26,22 +28,22 @@ def apart(fields: list["Item"]) -> dict[str, "Item"]:
     out = {}
     for f in fields:
         if f.key in out:
-            raise ValueError(f"{f.key} 写了两次")
+            raise ValueError(T("item.twice", key=f.key))
         out[f.key] = f
     for f in fields:
         if f.after and not (f.kind in DAYS and f.after in out and out[f.after].kind in DAYS):
-            raise ValueError(f"{f.key} 的 after 要指着另一个日期")
+            raise ValueError(T("item.after", key=f.key))
         if f.color and not (f.kind == "pixels" and f.color in out and out[f.color].kind == "color"):
-            raise ValueError(f"{f.key} 的 color 要指着同一处的颜色字段，也只有 pixels 能写")
+            raise ValueError(T("item.color", key=f.key))
     return out
 
 
 def inside(fields: list["Item"]) -> None:
     """列表的每一条能有哪些字段。"""
     if any(f.kind == "list" for f in fields):
-        raise ValueError("list 里面不能再套 list")
+        raise ValueError(T("list.nested"))
     if any(f.key == "at" for f in fields):
-        raise ValueError("list 里面的字段不能叫 at，后台用它记每条原来排第几，换个名字")
+        raise ValueError(T("list.at"))
     apart(fields)
 
 
@@ -65,36 +67,36 @@ class Item(BaseModel):
     @model_validator(mode="after")
     def whole(self):
         if (self.kind == "pick") != bool(self.choices):
-            raise ValueError("只有 pick 要写 choices，也必须写")
+            raise ValueError(T("pick.choices"))
         if (self.kind == "list") != bool(self.fields):
-            raise ValueError("只有 list 要写 fields，也必须写")
+            raise ValueError(T("list.fields"))
         inside(self.fields)
         if self.kind == "list" and self.careful:
-            raise ValueError("careful 写在 list 里面的那一项上")
+            raise ValueError(T("list.careful"))
         self.most = (self.most or MOST[self.kind]) if self.kind in MOST else None
         return self
 
 
 def _text(value, most: int, long: bool = False) -> str:
     if type(value) is not str:
-        raise ValueError("须为文字")
+        raise ValueError(T("text.not"))
     value = value.replace("\r\n", "\n").strip("\n") if long else value.strip()
     if ODD.search(value) or not long and re.search(r"[\n\t]", value):
-        raise ValueError("内容包含不可见字符，请删除后保存" if long else "只能填写一行，且不能包含不可见字符")
+        raise ValueError(T("text.odd") if long else T("text.line"))
     if len(value) > most:
-        raise ValueError(f"最多 {most} 个字，现在 {len(value)} 个")
+        raise ValueError(T("text.long", most=most, now=len(value)))
     return value if value.strip() else ""
 
 
 def _pixels(value) -> str | None:
     """像素图：一行一行的格子，# 实、+ 半透、o 会闪、. 空着。全空就是没画。"""
     if type(value) is not str:
-        raise ValueError("像素图格式错误，请重新绘制")
+        raise ValueError(T("pixels.bad"))
     rows = [line.strip() for line in value.strip().split("\n")]
     if rows == [""]:
         return None
     if len(rows) > 32 or len(rows[0]) > 32 or len({len(row) for row in rows}) > 1 or not all(re.fullmatch(r"[#+o.]+", row) for row in rows):
-        raise ValueError("只能使用 # + o . 四种格子，每行长度相同，最大 32×32")
+        raise ValueError(T("pixels.rule"))
     return "\n".join(rows) + "\n" if any(set(row) != {"."} for row in rows) else None
 
 
@@ -108,11 +110,11 @@ def clean(item: Item, value, images: Images):
         return _pixels(value)
     if item.kind == "switch":
         if type(value) is not bool:
-            raise ValueError("只能为启用或停用")
+            raise ValueError(T("switch.bad"))
         return value
     if item.kind == "lines":
         if type(value) is not list or len(value) > MANY:
-            raise ValueError(f"每行一句，最多 {MANY} 句")
+            raise ValueError(T("lines.many", n=MANY))
         return [text for one in value if (text := _text(one, item.most))] or None
     if item.kind in ("number", "when") and type(value) is int:
         value = str(value)
@@ -120,14 +122,14 @@ def clean(item: Item, value, images: Images):
     if not text:
         return None
     if item.kind == "url" and not URL.fullmatch(text):
-        raise ValueError("须以 https://、http:// 或 / 开头，且不能包含空格和反斜杠")
+        raise ValueError(T("url.bad"))
     if item.kind == "color" and not re.fullmatch(r"#[0-9a-fA-F]{6}", text):
-        raise ValueError("格式错误，例如 #6f86ea")
+        raise ValueError(T("color.bad"))
     if item.kind == "pick" and text not in item.choices:
-        raise ValueError("请从列表中选择")
+        raise ValueError(T("pick.bad"))
     if item.kind == "number":
         if not re.fullmatch(r"-?\d{1,9}", text, re.ASCII):
-            raise ValueError("须为整数")
+            raise ValueError(T("number.bad"))
         return int(text)
     if item.kind in DAYS:
         some = item.kind == "when"
@@ -136,7 +138,7 @@ def clean(item: Item, value, images: Images):
                 raise ValueError
             date.fromisoformat(text + "-01-01"[len(text) - 4:] if len(text) < 10 else text)
         except ValueError:
-            raise ValueError("日期错误，格式为 2026、2026-12 或 2026-12-25" if some else "日期错误，格式为 2026-12-25") from None
+            raise ValueError(T("when.bad") if some else T("date.bad")) from None
         return int(text) if len(text) == 4 else text  # 网站的 YAML 里只写年份的是数字
     return text
 
@@ -157,7 +159,7 @@ def listed(value) -> list[dict]:
     if value is None:
         return []
     if type(value) is not list or not all(isinstance(x, dict) for x in value):
-        raise ValueError("格式错误，应为条目列表")
+        raise ValueError(T("rows.bad"))
     return value
 
 
@@ -166,7 +168,7 @@ def in_order(fields: dict[str, Item], whole: dict) -> None:
         first, last = (str(x) if type(x := whole.get(key)) in (str, int) else "" for key in (item.after, item.key))
         size = min(len(first), len(last))  # 有的只写到月，比到两边都有的
         if last[:size] < first[:size]:
-            raise ValueError(f"{item.name}不能早于{fields[item.after].name}")
+            raise ValueError(T("order", name=item.name, after=fields[item.after].name))
 
 
 def put(fields: dict[str, Item], old: dict, new: dict, images: Images) -> dict:
@@ -176,14 +178,14 @@ def put(fields: dict[str, Item], old: dict, new: dict, images: Images) -> dict:
         try:
             fresh = keep(fields[key], old.get(key), value, images)
         except ValueError as e:
-            raise ValueError(f"{fields[key].name}：{e}") from e
+            raise ValueError(T("field.at", name=fields[key].name, why=e.args[0])) from e
         if fresh is None:
             out.pop(key, None)
         else:
             out[key] = fresh
     for key, item in fields.items():
         if item.must and out.get(key) is None:
-            raise ValueError(f"{item.name}为必填项")
+            raise ValueError(T("field.must", name=item.name))
     in_order(fields, out)
     return out if old else {key: out[key] for key in fields if key in out}
 
@@ -192,22 +194,22 @@ def put_rows(item: Item, old: list[dict], new, images: Images) -> list[dict] | N
     """每条的 at 是它原来排第几，没有就是新加的。"""
     fields, out = {f.key: f for f in item.fields}, []
     if new is not None and len(listed(new)) > item.most:
-        raise ValueError(f"最多 {item.most} 条")
+        raise ValueError(T("rows.many", n=item.most))
     for i, row in enumerate(listed(new), 1):
         at, given = row.get("at"), {k: v for k, v in row.items() if k != "at"}
         if given.keys() - fields.keys() or at is not None and not (type(at) is int and 0 <= at < len(old)):
-            raise ValueError("内容与网站不一致，请刷新后重试")
+            raise ValueError(T("rows.differ"))
         try:
             out.append(put(fields, old[at] if at is not None else {}, given, images))
         except ValueError as e:
-            raise ValueError(f"第 {i} 条的{e}") from e
+            raise ValueError(T("row.at", i=i, why=e.args[0])) from e
         if not out[-1]:
-            raise ValueError(f"第 {i} 条为空，请填写或删除")
+            raise ValueError(T("row.blank", i=i))
     return out or None
 
 
 def told(e: ValidationError) -> str:
     """说明写错了哪里，给站长看的一句。"""
     first = e.errors()[0]
-    where, why = ".".join(map(str, first["loc"])), first["msg"].removeprefix("Value error, ")
-    return f"{f'{where} 这里：' if where else ''}{why}"
+    where, why = ".".join(map(str, first["loc"])), first["ctx"]["error"].args[0] if first["type"] == "value_error" else first["msg"]
+    return T("yaml.at", where=where, why=why) if where else why

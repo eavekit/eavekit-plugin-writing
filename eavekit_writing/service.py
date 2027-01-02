@@ -19,6 +19,7 @@ from .folder import FolderStore
 from .lock import bare, locked, wrong
 from .private import private
 from .store import Draft, DraftImage, History, now_ms
+from .text import T
 from .yamltext import edit_list, edit_map, load, quoted, times
 
 EDITABLE = ("title", "date", "tags", "categories", "description", "project")
@@ -40,18 +41,18 @@ def words(content: bytes | None) -> str | None:
 def split(text: str) -> tuple[str, str]:
     hit = FRONT.match(text)
     if not hit:
-        raise Refused("文章开头缺少以 --- 包围的元信息")
+        raise Refused(T("front.none"))
     return hit.group(1), text[hit.end():]
 
 
 def parse(text: str | None, page: bool = False) -> tuple[dict, str]:
     """一篇文章的信息和正文，单页可以没有标题。读不出来的抛 Refused，原因可以直接给站长看。"""
     if text is None:
-        raise Refused("不是 UTF-8 编码")
+        raise Refused(T("utf8"))
     front, body = split(text)
     meta = load(front, 1)
     if not isinstance(meta, dict) or not page and not (meta.get("title") or meta.get("abbrlink")):
-        raise Refused("文章元信息缺少标题")
+        raise Refused(T("front.title"))
     return meta, body
 
 
@@ -109,7 +110,7 @@ class Desk:
         """文章开头用哪个字段写置顶，空着就是网站没有置顶。"""
         name = self.set("sticky").strip()
         if name and (name in TAKEN or not FIELD.fullmatch(name)):
-            raise Refuse("设置中的“置顶字段”不能使用此名称，请改用 sticky 等英文名称", 503)
+            raise Refuse(T("sticky.bad"), 503)
         return name
 
     @property
@@ -123,9 +124,9 @@ class Desk:
         if found and found.on:
             return found
         if any("content" in b.plugin.provides for b in self.kit.broken.values()):  # 不能绕开排队，直接写到服务器上
-            raise Refuse("发布插件未启动，暂时无法读写文章", 503)
+            raise Refuse(T("store.broken"), 503)
         if not (folder := self.set("folder")):
-            raise Refuse("未配置文章存储位置，请安装发布插件并填写仓库，或填写 writing_folder", 503)
+            raise Refuse(T("store.none"), 503)
         return FolderStore(folder, self._lock)
 
     def now(self, at: int | None = None) -> str:
@@ -141,7 +142,7 @@ class Desk:
         """网站有哪几种特殊类型的页面。"""
         content = self.store.read(db, f"{self.set('data')}/{kinds.FILE}")
         if content is not None and words(content) is None:
-            raise Refused(f"网站仓库里的 {kinds.FILE} 不是 UTF-8 编码")
+            raise Refused(T("utf8.file", file=kinds.FILE))
         return kinds.read(words(content))
 
     def _kind(self, db: Session, pid: str, meta: dict) -> kinds.Type | None:
@@ -298,12 +299,12 @@ class Desk:
     def new_page(self, db: Session, kind: str, title: str, name: str) -> str:
         """新建一页。kind 是哪种特殊类型，空着是普通的单页。文件名定了就不能改，网址要用它。"""
         if kind and kind not in self.types(db):
-            raise Refused("网站中没有此页面类型")
+            raise Refused(T("type.none"))
         if not kinds.FILE_NAME.fullmatch(name):
-            raise Refused("文件名只能包含小写字母、数字和横线，且不能以横线开头或结尾")
+            raise Refused(T("name.rule"))
         pid = PAGE + name
         if self._hold(db, pid) or self.store.read(db, f"{self.set('pages')}/{name}.md") is not None:
-            raise Refused(f"页面 {name} 已存在，请更换文件名")
+            raise Refused(T("name.taken", name=name))
         self._keep(db, None, pid, "", {"meta": {"title": title, "description": "", **({"type": kind, "hidden": False, "fields": {}} if kind else {})}, "body": ""})
         return pid
 
@@ -326,7 +327,7 @@ class Desk:
         if (row.rev if row else 0) != rev:
             raise Changed
         if pid.startswith(PAGE) == ("date" in meta):
-            raise Refused("单页只能包含标题和简介，文章必须填写日期")
+            raise Refused(T("page.meta"))
         found = self._found(db, pid)
         if not row and not found:
             raise Missing
@@ -382,7 +383,7 @@ class Desk:
     def add_image(self, db: Session, pid: str, content: bytes) -> str:
         kind = image_kind(content)
         if not kind:
-            raise Refused("仅支持 PNG 和 WebP 图片")
+            raise Refused(T("image.kind"))
         if not db.get(Draft, pid):
             raise Missing
         name = f"{secrets.token_hex(6)}.{kind}"
@@ -403,10 +404,10 @@ class Desk:
         kept = self._draft(row)
         sticky, meta, body = self.sticky, kept["meta"], kept["body"].replace("\r\n", "\n")
         if not meta["title"].strip() and not (found and pid.startswith(PAGE) and not found[1].get("title")) or not body.strip():  # 单页原来就没标题的不逼着写
-            raise Refused("标题和正文不能为空")
+            raise Refused(T("blank"))
         body, kind = body if body.endswith("\n") else body + "\n", self._kind(db, pid, found[1] if found else meta)
         if "fields" in meta and not kind:
-            raise Refused(f"网站的 {kinds.FILE} 中已没有此页面类型，无法发布")
+            raise Refused(T("type.gone", file=kinds.FILE))
         if found:
             path, old, _, text = found
             if why := wrong(old, pid.startswith(PAGE)):
@@ -423,7 +424,7 @@ class Desk:
                 changes |= kinds.changed(kind, old, meta.get("fields", {}), self._pictures)
             front = quoted(edit_map(split(text)[0], changes), "password")
         elif pid.startswith(PAGE) and (row.base or "type" in meta and not kind):
-            raise Refused("网站中已没有此页面")
+            raise Refused(T("page.gone"))
         elif pid.startswith(PAGE):
             path = f"{self.set('pages')}/{pid.removeprefix(PAGE)}.md"
             front = edit_map("", {"title": meta["title"], "type": kind and kind.type, "description": meta.get("description") or None,
@@ -438,7 +439,7 @@ class Desk:
         if why := wrong(fresh, pid.startswith(PAGE)):  # 说明里新写了一行 password: 的，网站也会停下
             raise Refused(why)
         if locked(fresh) and times(front, "password") != 1:
-            raise Refused("password 须单独写一行，且只能写一次")
+            raise Refused(T("lock.once"))
         return row, path, text if found else "", f"---\n{front}---\n{body}"
 
     def changes(self, db: Session, pid: str) -> dict:
@@ -449,7 +450,7 @@ class Desk:
     def publish(self, db: Session, pid: str, rev: int, at: int | None = None) -> str:
         """at 是定好什么时候发，由能力 content 看着时间。"""
         if at is not None and not getattr(self.store, "timed", False):
-            raise Refused("定时发布需要“发布”插件 0.2.0 或更高版本，请先更新")
+            raise Refused(T("timed"))
         row, path, old, new = self._compose(db, pid, hold=True, at=at)
         if row.rev != rev:
             raise Changed
@@ -458,7 +459,8 @@ class Desk:
             if image.name in new:  # 正文里删掉的图不带上去
                 files[f"public/{self.image_url(pid, image.name)}"] = image.content
         title = self._draft(row)["meta"]["title"]
-        self.store.write(db, files, {path: row.base}, f"content: {'更新' if old else '发布'}{'单页' if pid.startswith(PAGE) else '文章'}“{title}”", pid,
+        what = ("re" if old else "") + ("page" if pid.startswith(PAGE) else "post")
+        self.store.write(db, files, {path: row.base}, T("msg.publish", what=what, title=title), pid,
                          **({} if at is None else {"at": at}))
         self._gone(db, row)
         return path
@@ -478,7 +480,7 @@ class Desk:
         path = f"{self.set('data')}/{name}.yml"
         content = self.store.read(db, path)
         if content is not None and words(content) is None:
-            raise Refused("文件不是 UTF-8 编码，请在仓库中转换后重试")
+            raise Refused(T("utf8.data"))
         return path, words(content), version(content)
 
     def data(self, db: Session, name: str) -> dict:
@@ -495,5 +497,5 @@ class Desk:
         if check:
             return {"path": path, "lines": (lines := diff(text or "", fresh)), "private": private(lines)}
         if fresh != text:
-            self.store.write(db, {path: fresh.encode()}, {path: base}, f"content: 更新{title}")
+            self.store.write(db, {path: fresh.encode()}, {path: base}, T("msg.update", title=title))
         return {"base": version(fresh.encode())}

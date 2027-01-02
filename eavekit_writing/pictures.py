@@ -8,13 +8,14 @@ from .files import Broken, Changed, Missing, Refused
 from .lock import bare
 from .service import PAGE, Desk, id_of, parse, words
 from .store import Draft
+from .text import T
 
 KINDS = {"png": "png", "webp": "webp", "jpg": "jpeg", "jpeg": "jpeg", "gif": "gif"}
 SHOWN = {*KINDS, "svg", "avif", "bmp", "ico"}
 
 
 FORMS = "form"  # 表单里的图放在图片文件夹的这一层，只能在表单里换
-TAGGED = "图片包含拍摄信息，请移除后上传"
+TAGGED = T("image.meta")
 
 
 def _blocks(content: bytes, at: int, order):
@@ -58,7 +59,7 @@ class Pictures:
     def _found(self, db: Session) -> dict[str, dict]:
         store = self.desk.store
         if not hasattr(store, "listing"):
-            raise Refused("管理图片需要“发布”插件 0.2.0 或更高版本，请先更新")
+            raise Refused(T("image.need"))
         return {path: f for path, f in store.listing(db, f"public/{self.desk.set('images').strip('/')}").items() if ending(path) in SHOWN}
 
     def _texts(self, db: Session) -> tuple[list[tuple[dict, str]], list[dict]]:
@@ -83,7 +84,7 @@ class Pictures:
                 meta = kept["meta"]
                 out.append(({"id": row.id, "title": meta["title"], "draft": True}, f"{meta.get('description', '')}\n{meta.get('fields', '')}\n{kept['body']}"))
             except Broken:
-                blind.append({"id": row.id, "title": f"{row.id} 的草稿", "draft": True})
+                blind.append({"id": row.id, "title": T("image.draft", id=row.id), "draft": True})
         known = {f"{desk.set('data')}/{name}.yml": {"id": f"data:{name}", "title": title}
                  for name, title in ({name: title for name, (title, _) in self.data.items()} | self.titles(db)).items()}
         for folder, ends in ((desk.set("posts"), ".md"), (desk.set("pages"), ".md"), (desk.set("data"), ".yml")):
@@ -132,19 +133,19 @@ class Pictures:
             if found[path]["version"] != seen:
                 raise Changed
             if using[path]:
-                raise Refused(f"“{using[path][0]['title']}”正在使用 {path.rsplit('/', 1)[1]}")
+                raise Refused(T("image.used", title=using[path][0]["title"], name=path.rsplit("/", 1)[1]))
         if blind:
-            raise Refused(f"“{blind[0]['title']}”无法读取，不能确认图片是否被使用，暂不能删除")
-        names = next(iter(items)).rsplit("/", 1)[1] if len(items) == 1 else f"{len(items)} 张未使用的图片"
-        self.desk.store.write(db, dict.fromkeys(items), items, f"content: 删除图片“{names}”")
+            raise Refused(T("image.blind", title=blind[0]["title"]))
+        said = T("msg.remove", names=next(iter(items)).rsplit("/", 1)[1]) if len(items) == 1 else T("msg.remove.many", n=len(items))
+        self.desk.store.write(db, dict.fromkeys(items), items, said)
 
     def replace(self, db: Session, path: str, seen: str, content: bytes) -> None:
         """换成同一种格式的，网址不变，用它的文章都不用改。"""
         if path not in self._found(db):
             raise Missing
         if path.startswith(f"public/{self.desk.set('images').strip('/')}/{FORMS}/"):  # 收款码也在里面，换它要重新验证身份
-            raise Refused("此图片用于表单，请在对应的表单中更换")
+            raise Refused(T("image.form"))
         want = KINDS.get(ending(path))
         if not want or kind_of(content) != want:
-            raise Refused(f"请选择 {want} 格式的图片" if want else "此格式的图片不能在这里更换")
-        self.desk.store.write(db, {path: content}, {path: seen}, f"content: 更换图片“{path.rsplit('/', 1)[1]}”")
+            raise Refused(T("image.same", want=want) if want else T("image.fixed"))
+        self.desk.store.write(db, {path: content}, {path: seen}, T("msg.replace", name=path.rsplit("/", 1)[1]))

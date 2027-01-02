@@ -42,8 +42,8 @@ def test_web_package_has_every_file():
             used.add(name)
             code = (ROOT / "web" / name).read_text("utf-8")
             todo += re.findall(r"""['"]\./([^'"]+)['"]""", code)
-            assert set(re.findall(r"""from ['"]([^.'"][^'"]*)['"]""", code)) <= {"vue", "eavekit-web"}
-    assert used == set(told["files"]) and "page.js" in used
+            assert set(re.findall(r"""from ['"]([^.'"][^'"]*)['"]""", code)) <= {"vue", "eavekit-web", "eavekit-web/i18n.js"}
+    assert {x.partition("/")[0] for x in used} == set(told["files"]) and "page.js" in used
 
 
 def test_says_what_it_needs():

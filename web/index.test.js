@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { register } from 'node:module'
 import { test } from 'node:test'
-import { fill } from './fields.js'
 
 // 检查时不装 eavekit-web，给最小的替身。认不认得由框架那边拿真的再查一遍
 const stub = 'data:text/javascript,' + encodeURIComponent('export const definePlugin = x => x')
-register('data:text/javascript,' + encodeURIComponent(`export const resolve = (name, at, next) => name === 'eavekit-web' ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(name, at)`))
+// 取文字的那份用 vendor 里真的
+const vendor = new URL('../vendor/', import.meta.url), file = readdirSync(vendor).filter(x => x.startsWith('eavekit-web-')).sort().at(-1)
+const i18n = 'data:text/javascript,' + encodeURIComponent(execFileSync('tar', ['-xzOf', file, 'package/i18n.js'], { cwd: vendor, encoding: 'utf8' }))
+const fake = JSON.stringify({ 'eavekit-web': stub, 'eavekit-web/i18n.js': i18n })
+register('data:text/javascript,' + encodeURIComponent(`const fake = ${fake}; export const resolve = (name, at, next) => fake[name] ? { url: fake[name], shortCircuit: true } : next(name, at)`))
 const { createData, createEditor, createImages, createForms, createPosts, createSays, createStore, createWords, together, wrap, writingPlugin } = await import('./index.js')
+const { fill } = await import('./fields.js')
 
 const meta = { title: '甲' }
 const post = more => ({ id: 'a', live: { meta, body: '旧' }, draft: null, base: 'v1', now: 'v1', rev: 0, images: [], ...more })

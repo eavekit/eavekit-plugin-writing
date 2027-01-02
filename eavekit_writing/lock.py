@@ -2,6 +2,7 @@
 import re
 
 from .diff import clean
+from .text import T
 
 SAY = re.compile(r"""(?:^|[\r\n\u2028\u2029])\s*["']?password["']?\s*:""", re.I)
 
@@ -31,14 +32,14 @@ def wrong(meta: dict, page: bool = False) -> str:
     if not locked(meta):
         return ""
     if page:
-        return "单页不支持加密，如需加密请改用文章"
+        return T("lock.page")
     key = next((k for k in meta if _secret(k)), None)
     if key not in (None, "password"):
-        return "password 须为半角小写，前后不能有空格"
+        return T("lock.key")
     if key and (not isinstance(meta[key], str) or not meta[key].strip()):
-        return "password 须用引号括起，且不能为空"
+        return T("lock.value")
     if any(locked(v) for k, v in meta.items() if k != "password"):
-        return "password 的位置错误，须单独写一行且不缩进"
+        return T("lock.place")
     return ""
 
 

@@ -108,3 +108,21 @@ def test_each_written_wrong(shelf, bad):
     file.write_text(FILES["projects.form.yml"].replace("each: { page: 'project-{id}', form: '{id}', lists: { extras: project } }", bad), "utf-8")
     assert "格式错误" in shelf.admin.get("/admin/forms/projects").json()["detail"]
     assert next(x for g in shelf.see()["groups"] for x in g["items"] if x["go"] == "projects")["note"] == "无法读取"
+
+
+def test_in_english(shelf):
+    """目录、报错和写错的说明能换成英文，网站自己写的名称原样显示。"""
+    shelf.host.languages = ("zh-CN", "en")
+    shelf.admin.headers["accept-language"] = "en"
+    got = shelf.see()
+    assert [(x["name"], x["note"]) for g in got["groups"][:2] for x in g["items"]] == [("公告", "On"), ("项目", "2 items"), ("关于", ""), ("小面板", "None yet")]
+    assert got["groups"][2]["name"] == "Other" and got["unread"] == "desk.yml lists nope, which the site doesn't have"
+    base = shelf.admin.get("/admin/forms/projects").json()["base"]
+    bad = shelf.admin.post("/admin/forms/projects", json={"base": base, "values": {"rows": [{"at": 0, "day": "red"}]}})
+    assert bad.status_code == 422 and bad.json()["detail"] == "项目: Item 1, 颜色: Wrong format. Example: #6f86ea"
+    (shelf.root / "data/words.form.yml").write_text("- group: A\n  fields: [{ key: a, name: A, kind: line }, { key: a, name: B, kind: line }]\n", "utf-8")
+    one = next(x for x in shelf.admin.get("/admin/forms").json()["items"] if x["name"] == "words")
+    assert one == {"name": "words", "title": "Site text", "unread": "words.form.yml in the site repository isn't in the right format. a appears twice"}
+    (shelf.root / "data/links.yml").write_text("- { name: 甲, url: https://a.com/ }\n", "utf-8")
+    assert [(x["go"], x["name"]) for x in shelf.see("links")["found"]] == [("links", "Links")]  # 按看到的名称也能搜到
+    assert shelf.admin.post("/admin/data/links", json={"base": "x", "items": [{"name": "a"}]}).json()["detail"] == "url isn't in the right format"

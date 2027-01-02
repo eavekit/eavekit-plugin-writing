@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, Validatio
 
 from .fields import Help, Item, Name, apart, clean, put, told
 from .files import Refused
+from .text import T
 from .yamltext import load
 
 FILE = "types.yml"
@@ -24,11 +25,11 @@ class Type(BaseModel):
     def whole(self):
         for f in self.fields:
             if f.key in TAKEN:
-                raise ValueError(f"字段名称不能使用 {f.key}，该名称已被系统占用")
+                raise ValueError(T("type.taken", key=f.key))
             if f.kind == "list":
-                raise ValueError("页面的字段里不能有 list")
+                raise ValueError(T("type.list"))
             if f.careful:
-                raise ValueError("careful 只能写在表单里，收款码这类放到表单里改")
+                raise ValueError(T("type.careful"))
         apart(self.fields)
         return self
 
@@ -45,9 +46,9 @@ class Pictures:
 
     def url(self, value) -> str | None:
         if type(value) is not str:
-            raise ValueError("请填写图片网址")
+            raise ValueError(T("image.url"))
         if value and (not value.startswith(self.root) or ".." in value or re.search(r"[\s\\\\\x00-\x1f]", value)):
-            raise ValueError(f"图片须位于 {self.root}")
+            raise ValueError(T("image.place", root=self.root))
         return value or None
 
 
@@ -56,9 +57,9 @@ def read(text: str | None) -> dict[str, Type]:
     try:
         out = TypeAdapter(list[Type]).validate_python(load(text or "") or [])
     except ValidationError as e:
-        raise Refused(f"网站仓库里的 {FILE} 格式错误，{told(e)}") from e
+        raise Refused(T("form.bad", file=FILE, why=told(e))) from e
     if len({t.type for t in out}) != len(out):
-        raise Refused(f"网站仓库里的 {FILE} 格式错误，有一种写了两次")
+        raise Refused(T("type.twice", file=FILE))
     return {t.type: t for t in out}
 
 
@@ -81,5 +82,5 @@ def changed(kind: Type, meta: dict, given: dict, images: Pictures) -> dict:
     try:
         now = put(fields, meta, moved, images)
     except ValueError as e:
-        raise Refused(str(e)) from e
+        raise Refused(e.args[0]) from e
     return {k: now.get(k) for k in moved if now.get(k) != meta.get(k)}

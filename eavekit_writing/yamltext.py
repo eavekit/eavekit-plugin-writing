@@ -9,6 +9,7 @@ from contextlib import suppress
 import yaml
 
 from .files import Refused
+from .text import T
 
 NUMBER = re.compile(r"[-+]?(\.\d[\d_]*|\d[\d_]*(\.[\d_]*)?)([eE][-+]?\d+)?|0[xob][0-9a-fA-F_]+")
 
@@ -49,7 +50,7 @@ def load(text: str, above: int = 0):
         return yaml.load(text, _Loader)
     except yaml.YAMLError as e:
         at = getattr(e, "problem_mark", None)
-        raise Refused(f"YAML 格式错误，请检查第 {at.line + 1 + above} 行" if at else "YAML 格式错误") from e
+        raise Refused(T("yaml.line", line=at.line + 1 + above) if at else T("yaml.bad")) from e
 
 
 def dump(value, flow: bool = False) -> str:
@@ -240,5 +241,5 @@ def edit_rows(text: str, items: list[dict], origins: list[int | None]) -> str:
 def _checked(text: str, want):
     """写完再读一遍，和想要的不一样就不交出去。"""
     if (load(text) or type(want)()) != want:
-        raise Refused("生成的内容与更改不一致，未保存")
+        raise Refused(T("yaml.differs"))
     return text

@@ -18,12 +18,13 @@ from .fields import Help, Item, Key, Name, apart, clean, in_order, inside, keep,
 from .files import Changed, Missing, Refused, version
 from .pictures import FORMS, kind_of
 from .private import private
+from .text import T
 from .yamltext import edit_map, edit_rows, load
 
 NAME = re.compile(r"[a-z][a-z0-9-]{0,39}")
 FORM = ".form.yml"
 ROWS = "rows"  # 整个文件是一个列表时，交来交去用这个名字
-TITLES = {"words": "网站文字"}  # 第一份没写标题
+TITLES = {"words": T("words")}  # 第一份没写标题
 ONE, ALL = 800_000, 2_400_000  # 一张新图、一次的新图最多多大
 
 
@@ -70,12 +71,12 @@ class Form(BaseModel):
     @model_validator(mode="after")
     def once(self):
         if (self.rows is None) != ("groups" in self.model_fields_set):
-            raise ValueError("groups 和 rows 写一个，整个文件是列表的写 rows")
+            raise ValueError(T("form.one"))
         if self.rows:  # 当成只有一个列表的表单，页面不用另外认
             whole = Item(key=ROWS, kind="list", **self.rows.model_dump(include={"name", "most", "help"}), fields=self.rows.fields)
             self.groups = [Group(group=self.rows.name, fields=[whole])]
         if self.each and not (self.rows and any(f.key == self.each.key and f.kind == "line" for f in self.rows.fields)):
-            raise ValueError("each 只能和 rows 一起写，key 要指着里面一个 line 字段")
+            raise ValueError(T("form.each"))
         self.items  # noqa: B018
         return self
 
@@ -96,9 +97,9 @@ class Images:
         if isinstance(value, dict) and self.new:
             return self._take(value)
         if type(value) is not str:
-            raise ValueError("请填写图片网址")
+            raise ValueError(T("image.url"))
         if value and not re.fullmatch(re.escape(self.root) + r"\w[\w.-]*\.(png|webp)", value, re.ASCII):
-            raise ValueError(f"图片须位于 {self.root}，格式为 PNG 或 WebP")
+            raise ValueError(T("image.root", root=self.root))
         return value or None
 
     def _take(self, value: dict) -> str:
@@ -106,11 +107,11 @@ class Images:
             (given,) = value.values()
             content = base64.b64decode(given if value.keys() == {"new"} else None, validate=True)
         except (ValueError, TypeError, binascii.Error):
-            raise ValueError("图片上传不完整，请重新选择") from None
+            raise ValueError(T("image.cut")) from None
         if len(content) > ONE or len(content) + sum(map(len, self.fresh.values())) > ALL:
-            raise ValueError("图片过大，单张最大 800 KB，单次总计最大 2.4 MB")
+            raise ValueError(T("image.large"))
         if (kind := kind_of(content)) not in ("png", "webp"):
-            raise ValueError("仅支持 PNG 和 WebP 图片")
+            raise ValueError(T("image.kind"))
         url = f"{self.root}{self.name}-{sha256(content).hexdigest()[:16]}.{kind}"
         self.fresh[url] = content
         return url
@@ -166,9 +167,12 @@ class Forms:
             raise Missing
         got = load(text) or []
         try:
-            return Form.model_validate({"title": TITLES.get(name, name), **(got if isinstance(got, dict) else {"groups": got})})
+            form = Form.model_validate({"title": TITLES.get(name, name), **(got if isinstance(got, dict) else {"groups": got})})
         except ValidationError as e:
-            raise Refused(f"网站仓库里的 {name}{FORM} 格式错误，{told(e)}") from e
+            raise Refused(T("form.bad", file=f"{name}{FORM}", why=told(e))) from e
+        if name in TITLES and form.title == TITLES[name]:  # 检查完只剩中文，换回能换语言的
+            form.title = TITLES[name]
+        return form
 
     def now(self, db: Session, name: str) -> tuple[Form, str, str, str, dict]:
         form, (path, text, mark) = self._form(db, name), self.desk._data(db, name)
@@ -176,7 +180,7 @@ class Forms:
         if form.rows:
             now = {ROWS: now}
         if not isinstance(now, dict | None):
-            raise Refused(f"网站仓库里的 {name}.yml 格式错误，应为每行一项的“名称: 内容”")
+            raise Refused(T("form.map", file=f"{name}.yml"))
         return form, path, text or "", mark, now or {}
 
     def read(self, db: Session, name: str) -> dict:
@@ -209,14 +213,14 @@ class Forms:
         return {"title": form.title, "each": form.each and form.each.model_dump(), "groups": form.model_dump()["groups"], "values": values, "odd": odd, "base": mark,
                 "pictures": {url: images.data(url) for url in sorted(seen)}}
 
-    def save(self, db: Session, name: str, base: str, values: dict, check: bool = False, confirm: Callable[[str], None] | None = None) -> dict:
+    def save(self, db: Session, name: str, base: str, values: dict, check: bool = False, confirm: Callable[[list[str]], None] | None = None) -> dict:
         """values 只送改了的，None 是去掉这一项。换了要小心的，先过 confirm。"""
         form, path, text, mark, now = self.now(db, name)
         if mark != base:
             raise Changed
         items, images = form.items, Images(self.desk, db, name, new=True)
         if values.keys() - items.keys():
-            raise Refused("网站中没有此项")
+            raise Refused(T("form.none"))
         fresh, origins, pairs, careful = {}, {}, [], []
         for key, value in values.items():
             item = items[key]
@@ -224,24 +228,24 @@ class Forms:
                 if item.kind != "list":
                     fresh[key] = keep(item, now.get(key), value, images)
                     if item.must and fresh[key] is None:
-                        raise ValueError("为必填项")
+                        raise ValueError(T("must"))
                     self._compare([item], now, fresh, "", images, pairs, careful)
                 else:
                     try:
                         old = listed(now.get(key))
                     except ValueError:
-                        raise ValueError("网站中的格式错误，请先在仓库中修正") from None
+                        raise ValueError(T("form.broken")) from None
                     fresh[key] = put_rows(item, old, value, images)
                     origins[key] = [given.get("at") for given in value or []]
                     for row, given in zip(fresh[key] or [], value or [], strict=True):
                         was = old[given["at"]] if given.get("at") is not None else {}
                         self._compare(item.fields, was, row, title_of(item, row), images, pairs, careful)
             except ValueError as e:
-                raise Refused(f"{item.name}：{e}") from e
+                raise Refused(T("field.at", name=item.name, why=e.args[0])) from e
         try:
             in_order(items, {**now, **fresh})
         except ValueError as e:
-            raise Refused(str(e)) from e
+            raise Refused(e.args[0]) from e
         if form.rows:
             new = edit_rows(text, fresh[ROWS] or [], origins[ROWS]) if fresh else text
         else:
@@ -250,9 +254,9 @@ class Forms:
             return {"path": path, "lines": (lines := diff(text, new)), "private": private(lines), "images": pairs, "careful": careful}
         if new != text:
             if careful and confirm:
-                confirm("、".join(careful))
+                confirm(careful)
             pictures = images.files()
-            self.desk.store.write(db, {path: new.encode(), **pictures}, {path: base, **dict.fromkeys(pictures, "")}, f"content: 更新{form.title}")
+            self.desk.store.write(db, {path: new.encode(), **pictures}, {path: base, **dict.fromkeys(pictures, "")}, T("msg.update", title=form.title))
         return {"base": version(new.encode()) if new != text else mark}
 
     @staticmethod
@@ -262,7 +266,7 @@ class Forms:
             old, new = was.get(f.key), row.get(f.key)
             if new is None or new == old:
                 continue
-            name = f"{whose}的{f.name}" if whose else f.name
+            name = T("whose", who=whose, name=f.name) if whose else f.name
             if f.careful and name not in careful:
                 careful.append(name)
             if f.kind == "image":
