@@ -5,7 +5,7 @@ import { createForms } from './forms.js'
 import { createImages } from './images.js'
 import { createPosts } from './posts.js'
 import { createBody, createDesk } from './shelf.js'
-import { inZone, stamp } from './time.js'
+import { inZone, stamp, t } from './time.js'
 
 const TOP = ['posts', 'pages', 'images', 'data', 'desk']
 const clock = () => stamp(Date.now()).slice(11)
@@ -55,7 +55,7 @@ export const createStore = (host, { failed, clash, reactive = x => x } = {}) => 
   const tidy = () => pages.some(p => p.has('desk')) // 有目录的，资料、表单和单页都在那里改
   /** 编辑器开在哪一栏 */
   const home = id => id.startsWith('page:') && tidy() ? 'desk' : 'posts'
-  const put = tab => { s.tabs = [tab, ...s.tabs.filter(t => t !== tab)]; go(tab) }
+  const put = tab => { s.tabs = [tab, ...s.tabs.filter(x => x !== tab)]; go(tab) }
 
   // 切走这个窗口时先存一份
   globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.hidden) editor.keep().catch(() => {}) })
@@ -73,14 +73,14 @@ export const createStore = (host, { failed, clash, reactive = x => x } = {}) => 
         const name = TOP.includes(which) ? '' : which.replace(/^form:/, ''), { form } = desk.parts(name)
         await desk.load()
         if (form) await forms.load()
-        if (form && !(form in desk.s.inside) && !desk.name(form) && !forms.s.items.some(x => x.name === form)) throw new Error('网站中没有此内容')
+        if (form && !(form in desk.s.inside) && !desk.name(form) && !forms.s.items.some(x => x.name === form)) throw new Error(t('gone'))
         desk.s.at = desk.s.inside[name] ?? name
         tab = 'desk'
       } else if (!TOP.includes(which)) {
         const name = which.replace(/^form:/, '')
         await forms.load()
         if (forms.s.items.some(x => x.name === name)) tab = `form:${name}`
-        else if (name in FILES) { data.s.tab = name; tab = 'data' } else throw new Error('网站中没有此内容')
+        else if (name in FILES) { data.s.tab = name; tab = 'data' } else throw new Error(t('gone'))
       }
       if (!forms.s.items.find(x => `form:${x.name}` === tab)?.unread) await load(tab)
       if (editor.s.post && pages.some(p => p.has(home(editor.s.post.id)) && p.has(tab))) { await editor.keep(); editor.s.post = null }
@@ -92,9 +92,9 @@ export const createStore = (host, { failed, clash, reactive = x => x } = {}) => 
 
 /** 操作记录里写作的动作怎么说：{ 动作: 记录 => 一句话 } */
 export const createSays = ({ posts, forms }) => ({
-  'post.new': () => '新建一篇草稿', 'post.discard': () => '放弃一份草稿', 'page.new': l => `新建单页：${l.target.replace('page:', '')}`,
-  'post.publish': l => `发布${l.target.startsWith('page:') ? '单页' : '文章'}：${posts.s.pages?.find(p => p.id === l.target)?.title || posts.title(l.target) || l.target}`,
-  'image.remove': l => `删除 ${l.detail?.text ?? '若干'} 张未使用的图片`, 'image.replace': () => '更换一张图片',
-  'words.save': () => '发布网站文字', 'form.save': l => `发布${forms.s.items.find(x => x.name === l.target)?.title || l.target || '网站内容'}`,
-  'data.save': l => `发布资料：${FILES[l.target] || l.target}`
+  'post.new': () => t('say.new'), 'post.discard': () => t('say.discard'), 'page.new': l => t('say.page', { name: l.target.replace('page:', '') }),
+  'post.publish': l => t('say.publish', { what: l.target.startsWith('page:') ? 'page' : 'post', name: posts.s.pages?.find(p => p.id === l.target)?.title || posts.title(l.target) || l.target }),
+  'image.remove': l => t('say.remove', { n: l.detail?.text ?? t('say.some') }), 'image.replace': () => t('say.replace'),
+  'words.save': () => t('say.words'), 'form.save': l => t('say.form', { name: forms.s.items.find(x => x.name === l.target)?.title || l.target || t('say.site') }),
+  'data.save': l => t('say.data', { name: FILES[l.target] || l.target })
 })

@@ -18,7 +18,7 @@ class FolderStore:
     def _at(self, path: str) -> Path:
         file = (self.root / path).resolve()
         if not file.is_relative_to(self.root):
-            raise ValueError("路径超出内容文件夹")
+            raise ValueError("路径超出内容文件夹")  # i18n: 程序错误，不给人看
         return file
 
     def all(self, db: Session, folder: str) -> dict[str, bytes]:

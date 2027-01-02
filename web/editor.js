@@ -1,4 +1,6 @@
 // 编辑器的逻辑：停手 0.6 秒存一次，没连上每 5 秒再试，别的窗口先存过就问留哪份
+import { t } from './time.js'
+
 const copy = v => JSON.parse(JSON.stringify(v))
 
 // clock() 给出现在的时间文字，failed(错误) 没存上时调，clash() 别的窗口先存过时调
@@ -8,7 +10,7 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
   const read = id => api.get(`/admin/posts/${encodeURIComponent(id)}`)
   let timer
   const show = got => {
-    s.post = { ...got, ...copy(got.draft || got.live), saved: Boolean(got.draft), dirty: false, busy: null, note: got.draft ? (got.live ? '已修改' : '草稿') : '已发布' }
+    s.post = { ...got, ...copy(got.draft || got.live), saved: Boolean(got.draft), dirty: false, busy: null, note: got.draft ? (got.live ? t('note.edited') : t('note.draft')) : t('note.live') }
     s.turn++
     return s.post
   }
@@ -19,27 +21,27 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
     if (s.post?.busy) await s.post.busy.catch(() => {})
     const post = s.post
     if (!post?.dirty) return
-    post.dirty = false; post.note = '正在保存'
+    post.dirty = false; post.note = t('note.saving')
     post.busy = api.post(url(post, 'draft'), { base: post.base, rev: post.rev, meta: post.meta, body: post.body })
     try {
       post.rev = (await post.busy).rev; post.busy = null; post.saved = true
-      if (!post.dirty) post.note = `已保存 ${clock()}`
+      if (!post.dirty) post.note = t('note.saved.at', { at: clock() })
     } catch (e) {
       post.dirty = true; post.busy = null
       if (post === s.post) {
-        if (e.status === 409) { post.note = '保存冲突'; clash() } else { post.note = '保存失败，将自动重试'; if (e.status) failed(e); else later(5000) }
+        if (e.status === 409) { post.note = t('note.clash'); clash() } else { post.note = t('note.failed'); if (e.status) failed(e); else later(5000) }
       }
       throw e
     }
   }
   return {
     s, keep,
-    touch() { s.post.dirty = true; s.post.note = '未保存'; later() },
+    touch() { s.post.dirty = true; s.post.note = t('note.unsaved'); later() },
     open: async id => show(await read(id)),
-    async create() { show(await api.post('/admin/posts', { title: '无标题' })).meta.title = '' },
+    async create() { show(await api.post('/admin/posts', { title: t('untitled') })).meta.title = '' },
     /** 新建一页特殊类型的：{ type, title, name }，name 是文件名 */
     createPage: async what => show(await api.post('/admin/pages', what)),
-    async insist() { s.post.rev = (await read(s.post.id)).rev; await keep(); s.post.note = '已保存' },
+    async insist() { s.post.rev = (await read(s.post.id)).rev; await keep(); s.post.note = t('note.saved') },
     async discard() {
       const post = s.post
       clearTimeout(timer); post.dirty = false; await post.busy?.catch(() => {})
@@ -77,7 +79,7 @@ export const createEditor = ({ api }, { reactive = x => x, clock, failed, clash 
       }
       const { queued } = await api.post(url(post, 'publish'), at ? { rev, at } : { rev })
       show(await read(post.id))
-      if (queued) s.post.note = at ? '已定时发布' : '等待发布'
+      if (queued) s.post.note = at ? t('note.timed') : t('note.queued')
       return queued
     }
   }

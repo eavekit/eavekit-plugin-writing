@@ -1,6 +1,7 @@
 import re
 from typing import Annotated, Any, Literal
 
+from eavekit import i18n
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy.orm import Session
@@ -10,6 +11,7 @@ from .forms import Forms
 from .pictures import Pictures
 from .service import Desk
 from .shelf import Shelves
+from .text import T
 
 
 class Strict(BaseModel):
@@ -76,7 +78,7 @@ def _year(value):
 
 
 Year = Annotated[int, Field(strict=True, ge=1000, le=9999)]
-Line = Literal["时间线"]  # 只在时间线上有，别的页不放
+Line = Literal["时间线"]  # i18n: 存在网站里的值。只在时间线上有，别的页不放
 
 
 class Award(Strict):
@@ -116,7 +118,7 @@ class Project(Strict):
     icon: Annotated[str, StringConstraints(max_length=2000)] | None = None
 
 
-DATA = {"links": ("友链", Link), "projects": ("项目", Project), "awards": ("奖项", Award), "moments": ("节点", Moment)}
+DATA = {"links": (T("data.links"), Link), "projects": (T("data.projects"), Project), "awards": (T("data.awards"), Award), "moments": (T("data.moments"), Moment)}
 
 
 class PublishIn(Strict):
@@ -154,7 +156,7 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     @api.get("/admin/posts")
     def posts(me: Me, db: Db, q: str = Query("", max_length=100)):
         """文章和草稿列表，能搜标题和正文"""
-        return {"items": desk.entries(db, q.strip())}
+        return {"items": i18n.local(desk.entries(db, q.strip()))}
 
     @api.post("/admin/posts", status_code=201)
     def new_post(body: Title, me: Me, db: Db):
@@ -162,12 +164,12 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
         pid = desk.new(db, body.title)
         host.audit(db, me, "post.new", pid)
         db.commit()
-        return desk.open(db, pid)
+        return i18n.local(desk.open(db, pid))
 
     @api.get("/admin/posts/{pid}")
     def one_post(pid: str, me: Me, db: Db):
         """打开一篇：已发布的内容和草稿"""
-        return desk.open(db, pid)
+        return i18n.local(desk.open(db, pid))
 
     @api.post("/admin/posts/{pid}/draft")
     def keep_draft(pid: str, body: DraftIn, me: Me, db: Db):
@@ -204,12 +206,12 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     @api.get("/admin/posts/{pid}/history/{hid}")
     def one_version(pid: str, hid: int, me: Me, db: Db):
         """看以前的一份，要恢复就把它再存一次"""
-        return desk.once(db, pid, hid)
+        return i18n.local(desk.once(db, pid, hid))
 
     @api.get("/admin/posts/{pid}/changes")
     def changes(pid: str, me: Me, db: Db):
         """发布前看改了哪几行"""
-        return desk.changes(db, pid)
+        return i18n.local(desk.changes(db, pid))
 
     @api.post("/admin/posts/{pid}/publish")
     def publish(pid: str, body: PublishIn, me: Me, db: Db):
@@ -222,22 +224,22 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
     @api.get("/admin/pages")
     def pages(me: Me, db: Db):
         """单页列表，和有哪几种特殊类型。打开、存草稿、发布和文章用同样的接口"""
-        return desk.pages(db)
+        return i18n.local(desk.pages(db))
 
     @api.post("/admin/pages", status_code=201)
     def new_page(body: PageIn, me: Me, db: Db):
         """新建一页特殊类型的，先是草稿。type 空着只能建某一条的正文，像 project-甲"""
         if not body.type and not forms.fits(db, body.name):
-            raise Refused("请先选择页面类型")
+            raise Refused(T("type.first"))
         pid = desk.new_page(db, body.type, body.title, body.name)
         host.audit(db, me, "page.new", pid)
         db.commit()
-        return desk.open(db, pid)
+        return i18n.local(desk.open(db, pid))
 
     @api.get("/admin/images")
     def images(me: Me, db: Db):
         """文章里的图片，多大，谁在用"""
-        return pictures.all(db)
+        return i18n.local(pictures.all(db))
 
     @api.post("/admin/images/remove")
     def remove_images(body: Gone, me: Me, db: Db):
@@ -272,41 +274,41 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
             items = [model.model_validate(x).model_dump(exclude_unset=True, exclude_none=True) for x in body.items]
         except ValidationError as e:
             first = e.errors()[0]
-            raise HTTPException(422, f"{'.'.join(map(str, first['loc']))} 格式错误") from e
+            raise HTTPException(422, i18n.local(T("data.bad", where=".".join(map(str, first["loc"]))))) from e
         ids = [x["id"] for x in items if "id" in x]
         if len(ids) != len(set(ids)):
-            raise HTTPException(422, "项目 ID 重复")
+            raise HTTPException(422, i18n.local(T("data.twice")))
         done = desk.save_data(db, name, title, body.base, items, check)
         if not check:
             host.audit(db, me, "data.save", name, str(len(items)))
             db.commit()
             done["queued"] = desk.store.queued
-        return done
+        return i18n.local(done)
 
     @api.get("/admin/desk")
     def desk_of(me: Me, db: Db, q: str = Query("", max_length=100)):
         """资料的目录：能改的都在哪，怎么分组。带 q 就多一份 found，是找到的那几处"""
-        return shelves.all(db, q.strip())
+        return i18n.local(shelves.all(db, q.strip()))
 
     @api.get("/admin/forms")
     def all_forms(me: Me, db: Db):
         """网站有哪几份能改的表单：网站文字、赞助这些"""
-        return {"items": forms.names(db)}
+        return {"items": i18n.local(forms.names(db))}
 
     @api.get("/admin/words")
     def read_words(me: Me, db: Db):
         """网站文字，和 /admin/forms/words 一样"""
-        return forms.read(db, "words")
+        return i18n.local(forms.read(db, "words"))
 
     @api.get("/admin/forms/{name}")
     def read_form(name: str, me: Me, db: Db):
         """一份表单：有哪些字段、现在写着什么"""
-        return forms.read(db, name)
+        return i18n.local(forms.read(db, name))
 
     def put_form(name: str, body: FormIn, request: Request, me, db: Session, check: bool) -> dict:
         def confirm(what):
             if "step_up" in host.capabilities:
-                host.step_up(db, request, me, f"更换{what}")
+                host.step_up(db, request, me, T("step.change", what=what))
 
         done = forms.save(db, name, body.base, body.values, check, confirm)
         if not check:
@@ -319,13 +321,13 @@ def build(host, desk: Desk, data: dict[str, tuple[str, type[BaseModel]]]) -> API
         """改网站文字，和 /admin/forms/words 一样"""
         done = put_form("words", body, request, me, db, check)
         db.commit()
-        return done
+        return i18n.local(done)
 
     @api.post("/admin/forms/{name}")
     def write_form(name: str, body: FormIn, request: Request, me: Me, db: Db, check: bool = False):
         """改一份表单，只送改了的；带 check=1 只看改动，不写。换收款码这类要重新验证身份"""
         done = put_form(name, body, request, me, db, check)
         db.commit()
-        return done
+        return i18n.local(done)
 
     return api

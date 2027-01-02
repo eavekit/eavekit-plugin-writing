@@ -1,4 +1,6 @@
 // 文章里的图片：多大，谁在用。unread 是没读到的几份，有的话就说不准谁没用到，也删不了。删掉和换掉都要排队发布，地址不变
+import { t } from './time.js'
+
 export const createImages = ({ api }, { reactive = x => x } = {}) => {
   const s = reactive({ items: null, total: 0, unread: [] })
   const load = async () => { Object.assign(s, await api.get('/admin/images')) }
@@ -20,5 +22,5 @@ export const redraw = async (file, kind) => {
   if (!KINDS[kind]) return file
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }), cv = document.createElement('canvas')
   cv.width = bmp.width; cv.height = bmp.height; cv.getContext('2d').drawImage(bmp, 0, 0)
-  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('图片处理失败')), KINDS[kind], .88))
+  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error(t('image.failed'))), KINDS[kind], .88))
 }

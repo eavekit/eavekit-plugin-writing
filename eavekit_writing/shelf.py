@@ -9,6 +9,7 @@ from .fields import Item, Name, told
 from .files import Missing, Refused
 from .forms import Form, Forms, title_of
 from .service import PAGE, Desk, parse, words
+from .text import T, every, join
 from .yamltext import load
 
 FILE = "desk"
@@ -47,8 +48,8 @@ class Book:
         lists, switch = [f for f in fields if f.kind == "list"], fields[0] if fields and fields[0].kind == "switch" else None
         on = switch and (value if isinstance(value := self.now.get(switch.key), bool) else switch.default is True)
         if switch and not on:
-            return "已关闭"
-        return f"{len(self.rows(lists[0].key))} 条" if len(lists) == 1 else "已开启" if switch else ""
+            return T("note.off")
+        return T("note.rows", n=len(self.rows(lists[0].key))) if len(lists) == 1 else T("note.on") if switch else ""
 
 
 def _cut(text: str, q: str) -> str:
@@ -70,7 +71,7 @@ class Shelves:
                 form, _, _, _, now = self.forms.now(db, x["name"])
                 out[x["name"]] = Book(title=x["title"], form=form, now=now)
             except (Refused, Missing) as e:
-                out[x["name"]] = Book(title=x["title"], unread=getattr(e, "why", "") or "读取失败")
+                out[x["name"]] = Book(title=x["title"], unread=getattr(e, "why", "") or T("read.failed"))
         for name, (title, _) in self.data.items():  # 网站没放表单的，用自带的
             if name not in out:
                 try:
@@ -102,9 +103,9 @@ class Shelves:
             text = self.desk._data(db, FILE)[1]
             return TypeAdapter(list[Shelf]).validate_python(load(text or "") or []), ""
         except ValidationError as e:
-            return [], f"网站仓库里的 {FILE}.yml 格式错误，{told(e)}"
+            return [], T("form.bad", file=f"{FILE}.yml", why=told(e))
         except Refused as e:
-            return [], f"网站仓库里的 {FILE}.yml：{e.why}"
+            return [], T("desk.why", file=f"{FILE}.yml", why=e.why)
 
     def all(self, db: Session, q: str = "") -> dict:
         books, papers, (shelves, why) = self._books(db), self.desk.pages(db), self._shelves(db)
@@ -116,18 +117,20 @@ class Shelves:
             if go.startswith(PAGE):
                 if not (p := pages.get(go)):
                     return None
-                got = {"name": p["title"], "note": "无法读取" if p.get("unread") or p["broken"] else "，".join(x for x in (
-                    p["warn"] and "密码格式有误", p["hidden"] and "停用", "草稿" if not p["published"] else p["edited"] and "已修改") if x), "unread": p.get("unread", "")}
+                state = p["warn"] and T("note.lock"), p["hidden"] and T("note.hidden"), T("note.draft") if not p["published"] else p["edited"] and T("note.edited")
+                note = T("note.unread") if p.get("unread") or p["broken"] else join(state, T("comma"))
+                got = {"name": p["title"], "note": note, "unread": p.get("unread", "")}
             elif go.startswith(TYPE):
                 if not (t := types.get(go.removeprefix(TYPE))):
                     return None
                 mine = [p["id"] for p in pages.values() if p["type"] == t["type"]]
                 used.update(mine)
-                got = {"name": t["name"], "note": f"{len(mine)} 页" if mine else "暂无", "unread": ""}
+                got = {"name": t["name"], "note": T("note.pages", n=len(mine)) if mine else T("note.none"), "unread": ""}
             else:
                 if not (book := books.get(name)) or group and not (book.form and any(g.group == group for g in book.form.groups)):
                     return None
-                got = {"name": group or book.title, "note": "无法读取" if book.unread else book.note(group) if book.form else f"{len(book.rows('rows'))} 条", "unread": book.unread}
+                note = T("note.unread") if book.unread else book.note(group) if book.form else T("note.rows", n=len(book.rows("rows")))
+                got = {"name": group or book.title, "note": note, "unread": book.unread}
             used.add(go)
             return {"go": go, **got, **({"name": entry.name} if entry.name else {})}
 
@@ -154,11 +157,11 @@ class Shelves:
             return mine, [*(TYPE + t for t in types if TYPE + t not in used), *(pid for pid, p in pages.items() if pid not in used and pid not in inside and not p["type"])]
 
         mine, papers_left = rest()
-        for name, some in [("其他", mine + papers_left)] if shelves else [("网站内容", mine), ("页面", papers_left)]:
+        for name, some in [(T("rest"), mine + papers_left)] if shelves else [(T("site"), mine), (T("pages"), papers_left)]:
             if items := [got for go in some if (got := one(Entry(go=go)))]:
                 out.append({"name": name, "fold": False, "items": items})
         if lost:
-            why = why or f"{FILE}.yml 里写的 {'、'.join(lost)} 网站里没有"
+            why = why or T("desk.lost", file=f"{FILE}.yml", lost=lost)
         got = {"groups": [g for g in out if g["items"]], "inside": inside, "types": papers["types"], "unread": why or papers["unread"]}
         return {**got, "found": self._find(db, q.casefold(), books, pages, inside, got["groups"])} if q else got
 
@@ -173,11 +176,11 @@ class Shelves:
                 row["lines"].append(text)
 
         def has(value) -> bool:
-            return q in " ".join(str(value).split()).casefold()
+            return any(q in " ".join(x.split()).casefold() for x in (every(value) if isinstance(value, str) else {str(value)}))
 
         def asked(item: Item, go: str, name: str):
             if has(item.name) or has(item.help):
-                hit(go, name, item.name if has(item.name) else f"{item.name}：{_cut(item.help, q)}")
+                hit(go, name, item.name if has(item.name) else T("field.at", name=item.name, why=_cut(item.help, q)))
 
         for go, name in listed.items():
             if has(name):
@@ -247,4 +250,4 @@ class Shelves:
         if item.kind in WORDY and value is not None:
             for one in value if isinstance(value, list) else [value]:
                 if has(one):
-                    tell(f"{item.name}：{_cut(str(one), q)}")
+                    tell(T("field.at", name=item.name, why=_cut(str(one), q)))

@@ -24,11 +24,10 @@
     "shelf.js",
     "store.js",
     "time.js",
-    "typing.js"
-  ],
+    "typing.js", "text.js", "locales"],
   "peerDependencies": {
     "vue": "^3.5.0",
-    "eavekit-web": "^0.1.23"
+    "eavekit-web": "^0.1.32"
   },
   "scripts": {
     "test": "node --test"

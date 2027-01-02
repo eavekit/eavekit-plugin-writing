@@ -1,7 +1,9 @@
 // 像素图：一格一格点着画，按住能拖，键盘用方向键走、空格画。# 实，+ 半透，o 会闪，. 空着
 import { h, ref, watch } from 'vue'
+import { t } from './time.js'
 
-const BRUSH = [['#', '实心'], ['+', '半透明'], ['o', '闪烁'], ['.', '擦除']], NAME = Object.fromEntries(BRUSH.map(([k, name]) => [k, k === '.' ? '空' : name]))
+const brushes = () => [['#', t('dot.full')], ['+', t('dot.half')], ['o', t('dot.blink')], ['.', t('dot.erase')]]
+const names = () => ({ ...Object.fromEntries(brushes()), '.': t('dot.none') })
 const lines = art => String(art ?? '').trim().split(/\s*\n\s*/)
 const tint = color => ({ '--ink': /^#[0-9a-f]{6}$/i.test(color ?? '') ? color : 'currentColor' })
 
@@ -34,14 +36,14 @@ export const Paint = {
       if (to >= 0 && to < wide * grid.value.length) { at.value = to; box.querySelector(`[data-n="${to}"]`).focus() }
     }
     return () => {
-      const wide = grid.value[0].length
+      const wide = grid.value[0].length, called = names()
       return h('div', { role: 'group', 'aria-label': p.name }, [
-        h('div', { class: 'acts' }, [...BRUSH.map(([c, name]) => h('button', { type: 'button', 'aria-pressed': brush.value === c, onClick: () => { brush.value = c } }, name)),
-          h('button', { type: 'button', onClick: () => put(grid.value.map(r => r.map(() => '.'))) }, '清空')]),
+        h('div', { class: 'acts' }, [...brushes().map(([c, name]) => h('button', { type: 'button', 'aria-pressed': brush.value === c, onClick: () => { brush.value = c } }, name)),
+          h('button', { type: 'button', onClick: () => put(grid.value.map(r => r.map(() => '.'))) }, t('dot.clear'))]),
         h('div', { ref: el => { box = el }, class: 'paint', style: { ...tint(p.color), '--wide': wide }, onKeydown: key,
           onPointerdown: e => { on(e.target); if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId) },
           onPointermove: e => { if (e.buttons) on(document.elementFromPoint(e.clientX, e.clientY)) }, onClick: e => { if (!e.detail) on(e.target) } },
-        grid.value.flatMap((r, y) => r.map((c, x) => h('button', { type: 'button', key: y * wide + x, 'data-n': y * wide + x, 'data-v': c, tabindex: y * wide + x === at.value ? 0 : -1, 'aria-label': `第 ${y + 1} 行第 ${x + 1} 格，${NAME[c] ?? c}` }))))
+        grid.value.flatMap((r, y) => r.map((c, x) => h('button', { type: 'button', key: y * wide + x, 'data-n': y * wide + x, 'data-v': c, tabindex: y * wide + x === at.value ? 0 : -1, 'aria-label': t('dot.at', { y: y + 1, x: x + 1, what: called[c] ?? c }) }))))
       ])
     }
   }

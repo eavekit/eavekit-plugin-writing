@@ -1,4 +1,6 @@
 // 后台的表单：网站文字、赞助这些。有哪些字段由网站说，改动先留在这里，点发布才写
+import { t } from './time.js'
+
 const none = v => v == null || v === '' || Array.isArray(v) && !v.some(x => typeof x !== 'string' || x.trim())
 const plain = (k, v) => typeof v === 'number' && k !== 'at' ? String(v) : v // 数字和年份，填的时候是文字
 // 空着的和没写的一样，写的先后也不算
@@ -49,12 +51,12 @@ export const createForms = (host, { reactive = x => x } = {}) => {
 
 /** 选的图变成表单要的样子。重画一遍，拍摄位置就没了；用 PNG，二维码的边才不会糊，太大了才换 WebP */
 export const asPicture = async file => {
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('无法打开图片，请使用 JPG 或 PNG 格式') })
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error(t('image.open')) })
   const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas')
   cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height)
-  const out = (kind, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('图片处理失败')), kind, q))
+  const out = (kind, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error(t('image.failed'))), kind, q))
   let blob = await out('image/png')
   if (blob.size > 700000) blob = await out('image/webp', .92)
-  const text = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('图片读取失败')); r.readAsDataURL(blob) })
+  const text = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error(t('image.read'))); r.readAsDataURL(blob) })
   return { new: text.slice(text.indexOf(',') + 1) }
 }
